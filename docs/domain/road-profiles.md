@@ -57,6 +57,10 @@ distance_m;pk_km;latitude;longitude;elevation_m;elevation_raw_m;grade_pct;struct
 
 Las celdas ausentes van vacías. `toRoutePointSegments` devuelve `RoutePoint[][]` con `gradePct`.
 
+Para el optimizador (`scripts/optimize-route.ts`), el CLI escribe además `<prefijo>.optimizer.csv` con
+`distance_m;elevation_m;speed_limit_kph` (adaptador `toOptimizerSegments`); si hay huecos de MDT escribe un
+fichero por tramo contiguo (`.partN-pkX.optimizer.csv`) con la distancia relativa al inicio del tramo.
+
 ## Uso para la A-6
 
 ```bash

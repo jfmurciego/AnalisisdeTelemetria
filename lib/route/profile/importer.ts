@@ -267,6 +267,40 @@ export function profileToCsv(profile: RoadProfile): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** Punto en el formato del optimizador (`lib/route/profile-parser.ts` → `ProfilePoint`). */
+export interface OptimizerProfilePoint {
+  distanceM: number;
+  elevationM: number;
+  speedLimitKph?: number;
+}
+
+/**
+ * Adaptador al optimizador: un tramo por cada serie contigua con cota válida (un hueco de MDT no
+ * se interpola). `distanceM` es relativa al inicio del tramo; `startDistanceM`/`startPkKm` lo ubican.
+ */
+export function toOptimizerSegments(profile: RoadProfile): Array<{ startDistanceM: number; startPkKm: number; points: OptimizerProfilePoint[] }> {
+  const segments: Array<{ startDistanceM: number; startPkKm: number; points: OptimizerProfilePoint[] }> = [];
+  let current: (typeof segments)[number] | undefined;
+  for (const sample of profile.samples) {
+    if (sample.elevationM === undefined) {
+      current = undefined;
+      continue;
+    }
+    if (!current) {
+      current = { startDistanceM: sample.distanceM, startPkKm: sample.pkKm, points: [] };
+      segments.push(current);
+    }
+    current.points.push({ distanceM: round(sample.distanceM - current.startDistanceM, 2), elevationM: sample.elevationM, speedLimitKph: sample.maxspeedKph });
+  }
+  return segments.filter((segment) => segment.points.length >= 2);
+}
+
+/** CSV `distance_m;elevation_m;speed_limit_kph` sin líneas de comentario (límite vacío si se desconoce). */
+export function optimizerPointsToCsv(points: OptimizerProfilePoint[]): string {
+  const rows = points.map((point) => `${point.distanceM};${point.elevationM};${point.speedLimitKph ?? ""}`);
+  return `distance_m;elevation_m;speed_limit_kph\n${rows.join("\n")}\n`;
+}
+
 function elevationOrUndefined(value: number | undefined): number | undefined {
   return value !== undefined && Number.isFinite(value) && value > -500 && value < 5000 ? value : undefined;
 }

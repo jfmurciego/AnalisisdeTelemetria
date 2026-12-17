@@ -24,6 +24,8 @@ import {
   parseMaxspeedKph,
   pkAtDistance,
   profileToCsv,
+  optimizerPointsToCsv,
+  toOptimizerSegments,
   resampleByDistance,
   sampleGrid,
   toRoutePointSegments,
@@ -294,4 +296,26 @@ test("terrain helper agrees with bridge and tunnel placement", () => {
   // Sanidad del escenario: el valle y la loma caen dentro de sus estructuras.
   assert.ok(terrain(3_300, 0) < terrain(BRIDGE_X[0], 0) - 20);
   assert.ok(terrain(7_400, 0) > terrain(TUNNEL_X[0], 0) + 20);
+});
+
+test("optimizer adapter emits distance_m;elevation_m;speed_limit_kph per contiguous segment", async () => {
+  const { osm, elevation, grid } = await loadFixtures();
+  const profile = buildRoadProfile({ osm, elevation, params: { refs, direction: "increasing" } });
+  const [segment, ...rest] = toOptimizerSegments(profile);
+  assert.equal(rest.length, 0);
+  assert.equal(segment.points[0].distanceM, 0);
+  assert.equal(segment.points.length, profile.samples.length);
+  const csv = optimizerPointsToCsv(segment.points);
+  const lines = csv.trim().split("\n");
+  assert.equal(lines[0], "distance_m;elevation_m;speed_limit_kph");
+  assert.match(lines[1], /^0;700\.7;120$/);
+  assert.equal(csv, await readFile(fixture("xs6.increasing.optimizer.synthetic.csv"), "utf8"));
+  const holed = functionSource("holed", "MDT con hueco", (point) => {
+    const x = toUtm(point, 30).easting - E0;
+    return x > 9_000 && x < 9_500 ? undefined : sampleGrid(grid, point);
+  });
+  const parts = toOptimizerSegments(buildRoadProfile({ osm, elevation: holed, params: { refs, direction: "increasing" } }));
+  assert.equal(parts.length, 2);
+  assert.equal(parts[1].points[0].distanceM, 0);
+  assert.ok(parts[1].startPkKm > 109);
 });

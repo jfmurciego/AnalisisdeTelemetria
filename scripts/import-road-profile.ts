@@ -28,6 +28,8 @@ import {
   parseAsciiGrid,
   parseCoverageJson,
   profileToCsv,
+  optimizerPointsToCsv,
+  toOptimizerSegments,
   extractRoadWays,
   type ElevationSource,
   type GridCrs,
@@ -147,6 +149,12 @@ async function main() {
   const prefix = values.out ?? `data/exports/roads/${refs[0].toLowerCase()}-${direction}`;
   await writeJson(`${prefix}.profile.json`, profile);
   await writeFile(`${prefix}.profile.csv`, profileToCsv(profile));
+  // Entrada directa para scripts/optimize-route.ts (un fichero por tramo contiguo con cota).
+  const optimizerSegments = toOptimizerSegments(profile);
+  for (const [index, segment] of optimizerSegments.entries()) {
+    const suffix = optimizerSegments.length === 1 ? "" : `.part${index + 1}-pk${segment.startPkKm.toFixed(1)}`;
+    await writeFile(`${prefix}${suffix}.optimizer.csv`, optimizerPointsToCsv(segment.points));
+  }
   console.error(
     `${refs.join("/")} ${direction}: ${(profile.lengthM / 1000).toFixed(1)} km, PK ${profile.pkStartKm.toFixed(1)}→${profile.pkEndKm.toFixed(1)}, ` +
       `${profile.samples.length} muestras, MDT ${profile.coverage.elevationPct}% → ${prefix}.profile.{json,csv}`,
