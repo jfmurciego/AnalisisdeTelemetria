@@ -44,6 +44,11 @@ La alineación usa únicamente observaciones anteriores dentro de su periodo de 
 
 Eje ordenado con `distance_m`, `latitude`, `longitude`, `elevation_m`, procedencia y versión. La elevación debe filtrarse antes de calcular pendiente; la ventana es parámetro, no constante oculta.
 
+Versión de perfil: `road-profile-v0.1.0` (ver `docs/domain/road-profiles.md`). CSV con `;`, una línea de
+metadatos `#` y columnas `distance_m;pk_km;latitude;longitude;elevation_m;elevation_raw_m;grade_pct;structure;maxspeed_kph;lanes;flags`.
+Procedencia `external`. Celdas ausentes vacías. `flags` ∈ `ELEVATION_MISSING`, `ELEVATION_STRUCTURE_INTERPOLATED`,
+`STRUCTURE_UNRESOLVED`, `PK_EXTRAPOLATED`, separados por `|`.
+
 ## Vehículo
 
 Identificador de perfil, combustible, transmisión, neumáticos, masa de ensayo, relaciones disponibles y catálogo PID con convención de signo. Los valores que varían entre viajes pertenecen a la sesión, no al perfil maestro.

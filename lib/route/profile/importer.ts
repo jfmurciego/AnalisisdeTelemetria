@@ -1,0 +1,283 @@
+import type { RoutePoint } from "../../domain/types.ts";
+import { calculateWindowedGrade } from "../gradient.ts";
+import type { ElevationSource } from "./dem.ts";
+import { assembleChains, extractMilestones, extractRoadWays, type ChainOptions, type OverpassResponse, type RoadChain } from "./osm.ts";
+import { calibratePk, pkAtDistance, type PkCalibration, type PkTrend } from "./pk.ts";
+import { dedupeVertices, measurePolyline, resampleByDistance } from "./polyline.ts";
+import { correctStructures, movingAverageByDistance, type StructureSpan } from "./smoothing.ts";
+
+export const ROAD_PROFILE_VERSION = "road-profile-v0.1.0";
+
+export type ProfileFlag =
+  | "ELEVATION_MISSING"
+  | "ELEVATION_STRUCTURE_INTERPOLATED"
+  | "STRUCTURE_UNRESOLVED"
+  | "PK_EXTRAPOLATED";
+
+export interface RoadProfileSample {
+  /** Progresiva a lo largo de la calzada elegida, desde su origen (m). */
+  distanceM: number;
+  /** Punto kilométrico oficial estimado (km). */
+  pkKm: number;
+  latitude: number;
+  longitude: number;
+  /** Elevación del MDT sin tratar (m, altura ortométrica). */
+  elevationRawM?: number;
+  /** Elevación tras corrección de estructuras y suavizado (m). */
+  elevationM?: number;
+  /** Pendiente con ventana `gradeWindowM` sobre `elevationM` (%). */
+  gradePct?: number;
+  structure?: "bridge" | "tunnel";
+  maxspeedKph?: number;
+  lanes?: number;
+  wayId?: number;
+  flags: ProfileFlag[];
+}
+
+export interface RoadProfileParams {
+  refs: string[];
+  /** Sentido de circulación expresado como evolución del PK. */
+  direction: PkTrend;
+  stepM: number;
+  smoothingWindowM: number;
+  gradeWindowM: number;
+  structureMarginM: number;
+  maxMilestoneOffsetM: number;
+  highways?: string[];
+  chain?: ChainOptions;
+}
+
+export interface RoadProfile {
+  version: typeof ROAD_PROFILE_VERSION;
+  provenance: "external";
+  params: RoadProfileParams;
+  sources: {
+    geometry: { provider: "OpenStreetMap"; license: "ODbL-1.0"; attribution: string; snapshot?: string; wayIds: number[] };
+    elevation: { id: string; description: string };
+    pk: { method: PkCalibration["method"]; anchors: number; rejected: number };
+  };
+  lengthM: number;
+  pkStartKm: number;
+  pkEndKm: number;
+  coverage: { elevationPct: number; structures: Array<Omit<StructureSpan, "anchorBefore" | "anchorAfter"> & { startDistanceM: number; endDistanceM: number }> };
+  alternativeChains: Array<{ lengthM: number; wayCount: number; trend?: PkTrend }>;
+  warnings: string[];
+  samples: RoadProfileSample[];
+}
+
+export const DEFAULT_PROFILE_PARAMS: Omit<RoadProfileParams, "refs" | "direction"> = {
+  stepM: 25,
+  smoothingWindowM: 100,
+  gradeWindowM: 200,
+  structureMarginM: 20,
+  maxMilestoneOffsetM: 60,
+};
+
+export interface BuildRoadProfileInput {
+  osm: OverpassResponse;
+  elevation: ElevationSource;
+  params: Pick<RoadProfileParams, "refs" | "direction"> & Partial<RoadProfileParams>;
+}
+
+/**
+ * Construye el perfil de una calzada: OSM (geometría, estructuras, límites, hitos) + MDT (cota).
+ * Elige la cadena más larga cuyo PK evoluciona en el sentido pedido.
+ */
+export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
+  const params: RoadProfileParams = { ...DEFAULT_PROFILE_PARAMS, ...input.params };
+  const warnings: string[] = [];
+  const ways = extractRoadWays(input.osm, { refs: params.refs, highways: params.highways });
+  if (ways.length === 0) throw new Error(`No hay vías OSM con ref ${params.refs.join("/")}.`);
+  const milestones = extractMilestones(input.osm, params.refs);
+  const chains = assembleChains(ways, params.chain);
+
+  const evaluated = chains.map((chain) => {
+    const measured = measurePolyline(dedupeVertices(chain.vertices));
+    const calibration = calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM });
+    return { chain, measured, calibration };
+  });
+  const matching = evaluated.filter((entry) => entry.calibration.method === "osm-milestones" && entry.calibration.anchors.length >= 2 && entry.calibration.trend === params.direction);
+  let selected = matching[0];
+  if (!selected) {
+    selected = evaluated[0];
+    warnings.push(`Sin hitos suficientes para identificar el sentido ${params.direction}; se usa la cadena más larga y el PK es provisional.`);
+  }
+  const { chain, measured } = selected;
+  const calibration = selected.calibration.trend === params.direction
+    ? selected.calibration
+    : calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM, trend: params.direction });
+  if (calibration.method === "distance-offset") warnings.push("PK sin anclas: progresiva desde 0 km.");
+
+  const totalWayLength = chains.reduce((sum, entry) => sum + entry.lengthM, 0);
+  if (chains.length > 2 && chain.lengthM < 0.4 * totalWayLength) {
+    warnings.push(`La cadena elegida cubre ${(chain.lengthM / 1000).toFixed(1)} km de ${(totalWayLength / 1000).toFixed(1)} km de vías: la carretera está fragmentada en OSM.`);
+  }
+  for (const gap of chain.bridgedGapsM) warnings.push(`Unión por proximidad sin nodo compartido: ${gap.toFixed(1)} m.`);
+
+  const resampled = resampleByDistance(measured, params.stepM);
+  const raw = resampled.map((point) => elevationOrUndefined(input.elevation.sample(point)));
+  const structured = correctStructures(
+    resampled.map((point, index) => ({
+      distanceM: point.distanceM,
+      elevationM: raw[index],
+      structure: point.attributes?.tunnel ? ("tunnel" as const) : point.attributes?.bridge ? ("bridge" as const) : undefined,
+    })),
+    params.structureMarginM,
+  );
+  const smoothed = movingAverageByDistance(
+    resampled.map((point, index) => ({ distanceM: point.distanceM, elevationM: structured.elevations[index] })),
+    params.smoothingWindowM,
+  );
+
+  const inStructure = new Map<number, StructureSpan>();
+  for (const span of structured.spans) for (let k = span.startIndex; k <= span.endIndex; k += 1) inStructure.set(k, span);
+
+  const samples: RoadProfileSample[] = resampled.map((point, index) => {
+    const pk = pkAtDistance(calibration, point.distanceM);
+    const flags: ProfileFlag[] = [];
+    const span = inStructure.get(index);
+    if (span?.resolved) flags.push("ELEVATION_STRUCTURE_INTERPOLATED");
+    if (span && !span.resolved) flags.push("STRUCTURE_UNRESOLVED");
+    if (smoothed[index] === undefined) flags.push("ELEVATION_MISSING");
+    if (pk.extrapolated) flags.push("PK_EXTRAPOLATED");
+    return {
+      distanceM: round(point.distanceM, 2),
+      pkKm: round(pk.pkKm, 4),
+      latitude: round(point.latitude, 7),
+      longitude: round(point.longitude, 7),
+      elevationRawM: optionalRound(raw[index], 2),
+      elevationM: optionalRound(smoothed[index], 2),
+      structure: span?.kind,
+      maxspeedKph: point.attributes?.maxspeedKph,
+      lanes: point.attributes?.lanes,
+      wayId: point.attributes?.wayId,
+      flags,
+    };
+  });
+
+  const byDistance = new Map(samples.map((sample) => [sample.distanceM, sample]));
+  for (const segment of toRoutePointSegments(samples, params.gradeWindowM)) {
+    for (const point of segment) {
+      const sample = byDistance.get(point.distanceM);
+      if (sample) sample.gradePct = optionalRound(point.gradePct, 3);
+    }
+  }
+
+  const valid = samples.filter((sample) => sample.elevationM !== undefined).length;
+  const elevationPct = samples.length > 0 ? (valid / samples.length) * 100 : 0;
+  if (elevationPct < 99) warnings.push(`Cobertura de elevación ${elevationPct.toFixed(1)} %: hay tramos sin MDT.`);
+  const unresolved = structured.spans.filter((span) => !span.resolved).length;
+  if (unresolved > 0) warnings.push(`${unresolved} estructura(s) sin estribos válidos: se conserva la cota del terreno.`);
+
+  const last = samples[samples.length - 1];
+  return {
+    version: ROAD_PROFILE_VERSION,
+    provenance: "external",
+    params,
+    sources: {
+      geometry: {
+        provider: "OpenStreetMap",
+        license: "ODbL-1.0",
+        attribution: "© OpenStreetMap contributors",
+        snapshot: input.osm.osm3s?.timestamp_osm_base,
+        wayIds: [...new Set(chain.wayIds)],
+      },
+      elevation: { id: input.elevation.id, description: input.elevation.description },
+      pk: { method: calibration.method, anchors: calibration.method === "osm-milestones" ? calibration.anchors.length : 0, rejected: calibration.rejected.length },
+    },
+    lengthM: round(chain.lengthM, 1),
+    pkStartKm: samples[0]?.pkKm ?? 0,
+    pkEndKm: last?.pkKm ?? 0,
+    coverage: {
+      elevationPct: round(elevationPct, 2),
+      structures: structured.spans.map((span) => ({
+        kind: span.kind,
+        startIndex: span.startIndex,
+        endIndex: span.endIndex,
+        resolved: span.resolved,
+        startDistanceM: samples[span.startIndex].distanceM,
+        endDistanceM: samples[span.endIndex].distanceM,
+      })),
+    },
+    alternativeChains: evaluated
+      .filter((entry) => entry !== selected)
+      .map((entry) => ({ lengthM: round(entry.chain.lengthM, 1), wayCount: entry.chain.wayIds.length, trend: entry.calibration.method === "osm-milestones" ? entry.calibration.trend : undefined })),
+    warnings,
+    samples,
+  };
+}
+
+/**
+ * Convierte el perfil al contrato `RoutePoint` del dominio, partido en tramos contiguos con
+ * elevación válida (un hueco de MDT corta el tramo: no se interpola). Calcula `gradePct`.
+ */
+export function toRoutePointSegments(samples: RoadProfileSample[], gradeWindowM = DEFAULT_PROFILE_PARAMS.gradeWindowM): RoutePoint[][] {
+  const segments: RoutePoint[][] = [];
+  let current: RoutePoint[] = [];
+  for (const sample of samples) {
+    if (sample.elevationM === undefined) {
+      if (current.length > 0) segments.push(current);
+      current = [];
+      continue;
+    }
+    current.push({ distanceM: sample.distanceM, latitude: sample.latitude, longitude: sample.longitude, elevationM: sample.elevationM });
+  }
+  if (current.length > 0) segments.push(current);
+  return segments.map((segment) => (segment.length >= 2 ? calculateWindowedGrade(segment, gradeWindowM) : segment));
+}
+
+export const PROFILE_CSV_COLUMNS = [
+  "distance_m",
+  "pk_km",
+  "latitude",
+  "longitude",
+  "elevation_m",
+  "elevation_raw_m",
+  "grade_pct",
+  "structure",
+  "maxspeed_kph",
+  "lanes",
+  "flags",
+] as const;
+
+/** CSV con `;` como el resto de contratos del proyecto. Ausente = celda vacía, nunca cero. */
+export function profileToCsv(profile: RoadProfile): string {
+  const lines = [
+    `# ${profile.version}; refs=${profile.params.refs.join("|")}; direction=${profile.params.direction}; step_m=${profile.params.stepM}; smoothing_m=${profile.params.smoothingWindowM}; grade_window_m=${profile.params.gradeWindowM}; elevation=${profile.sources.elevation.id}; pk=${profile.sources.pk.method}; ${profile.sources.geometry.attribution} (${profile.sources.geometry.license})`,
+    PROFILE_CSV_COLUMNS.join(";"),
+  ];
+  const cell = (value: number | string | undefined) => (value === undefined ? "" : String(value));
+  for (const sample of profile.samples) {
+    lines.push(
+      [
+        sample.distanceM,
+        sample.pkKm,
+        sample.latitude,
+        sample.longitude,
+        cell(sample.elevationM),
+        cell(sample.elevationRawM),
+        cell(sample.gradePct),
+        cell(sample.structure),
+        cell(sample.maxspeedKph),
+        cell(sample.lanes),
+        sample.flags.join("|"),
+      ].join(";"),
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function elevationOrUndefined(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isFinite(value) && value > -500 && value < 5000 ? value : undefined;
+}
+
+function round(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+function optionalRound(value: number | undefined, digits: number): number | undefined {
+  return value === undefined ? undefined : round(value, digits);
+}
+
+export type { RoadChain };

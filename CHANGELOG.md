@@ -4,6 +4,13 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Importador de perfiles altimétricos por carretera y sentido (`lib/route/profile/`): OSM (calzadas, viaductos, túneles, límites, hitos PK) + MDT del IGN/CNIG (CoverageJSON y ASCII Grid).
+- Referenciación lineal progresiva ↔ PK con filtrado de hitos incoherentes y marcas de extrapolación.
+- Corrección explícita de la cota en viaductos y túneles, suavizado sin relleno de huecos y exportación CSV/JSON `road-profile-v0.1.0`.
+- CLI `scripts/import-road-profile.ts` y autovía sintética XS-6 con fixtures regenerables.
+
 ## [0.3.0] - 2026-09-14
 
 ### Added
