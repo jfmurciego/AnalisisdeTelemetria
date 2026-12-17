@@ -3,9 +3,9 @@
  * Imprime comparación con consigna fija, sweet spot, frontera de Pareto y avisos.
  */
 import { readFile } from "node:fs/promises";
-import { GENERIC_COMPACT_HEV } from "../lib/model/vehicle-physics.ts";
+import { GENERIC_COMPACT_HEV, neutralGradePct } from "../lib/model/vehicle-physics.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
-import { buildSegments, constantSpeedPlan, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
+import { buildSegments, constantSpeedPlan, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
 import { breakEvenValueOfTime, speedCostTable } from "../lib/optimizer/sweet-spot.ts";
 import { buildSpeedCues } from "../lib/optimizer/cues.ts";
 
@@ -38,6 +38,9 @@ console.log(`VdT implícito del presupuesto +2 %: ${fmt(budget.impliedValueOfTim
 const sweet = speedCostTable(vehicle, { fuelPriceEurPerL: price, valueOfTimeEurPerH: vot, minKph: 80, maxKph: 130 });
 console.log(`Sweet spot en llano (80–130): mínimo coste a ${sweet.minTotalCost.speedKph} km/h (${fmt(sweet.minTotalCost.consumptionL100)} L/100)`);
 console.log(`VdT de indiferencia 110→120: ${fmt(breakEvenValueOfTime(vehicle, 110, 120, price), 1)} €/h · 120→130: ${fmt(breakEvenValueOfTime(vehicle, 120, 130, price), 1)} €/h`);
+
+const forced = forcedBrakingSegments(vehicle, segments, band.maxKph);
+console.log(`Pendiente neutra a ${band.maxKph}: ${fmt(neutralGradePct(vehicle, band.maxKph))} % · tramos con frenada forzada: ${fmt((forced.length * 200) / 1000, 1)} km`);
 
 console.log("\nFrontera consumo–tiempo:");
 for (const p of paretoFrontier(vehicle, segments, band, price)) console.log(`  VdT ${String(p.valueOfTimeEurPerH).padStart(4)} €/h → ${fmt(p.fuelL, 3)} L, ${fmt(p.timeS / 60, 1)} min, ${fmt(p.averageSpeedKph, 1)} km/h`);

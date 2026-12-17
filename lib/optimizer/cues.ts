@@ -4,13 +4,17 @@
  *  - Se suaviza el plan con mediana móvil para eliminar oscilaciones de 1 tramo.
  *  - Un aviso solo se emite si la consigna cambia al menos `minChangeKph`.
  *  - Dos avisos están separados al menos `minSpacingM`.
- *  - El aviso se adelanta `leadM` metros respecto al punto de cambio.
+ *  - Una consigna nueva debe mantenerse al menos `minHoldM` (histéresis).
+ *  - El aviso se adelanta `leadSeconds` a la velocidad actual más la distancia de
+ *    transición (|v₂²−v₁²| / 2a), o `leadM` si se fija explícitamente.
+ * Valores iniciales tomados de docs/research/aplicacion-al-proyecto.md.
  * Los avisos son orientativos: nunca sustituyen a la señalización ni al tráfico.
  */
 
 import type { SegmentPlan } from "./speed-profile.ts";
 
-export const CUES_VERSION = "0.1.0";
+export const CUES_VERSION = "0.2.0";
+const LOOKAHEAD_M = 1500;
 
 export interface SpeedCue {
   /** Punto donde se anuncia el aviso, m desde el origen del perfil. */
@@ -29,6 +33,9 @@ export interface CueOptions {
   minChangeKph?: number;
   minSpacingM?: number;
   leadM?: number;
+  leadSeconds?: number;
+  transitionAccelerationMs2?: number;
+  minHoldM?: number;
   smoothingWindow?: number;
 }
 
@@ -59,8 +66,15 @@ function formatDistance(m: number): string {
 export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): SpeedCue[] {
   if (plan.length === 0) return [];
   const minChange = options.minChangeKph ?? 3;
-  const minSpacing = options.minSpacingM ?? 800;
-  const lead = options.leadM ?? 300;
+  const minSpacing = options.minSpacingM ?? 1000;
+  const minHold = options.minHoldM ?? 500;
+  const leadFor = (fromKph: number, toKph: number) => {
+    if (options.leadM !== undefined) return options.leadM;
+    const v1 = fromKph / 3.6;
+    const v2 = toKph / 3.6;
+    const transition = Math.abs(v2 * v2 - v1 * v1) / (2 * (options.transitionAccelerationMs2 ?? 0.4));
+    return v1 * (options.leadSeconds ?? 10) + transition;
+  };
   const speeds = smoothSpeeds(plan.map((s) => s.speedKph), options.smoothingWindow ?? 3);
 
   const cues: SpeedCue[] = [];
@@ -86,14 +100,20 @@ export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): S
     let j = i;
     let lengthM = 0;
     let rise = 0;
+    let horizonM = 0;
     while (j < plan.length && Math.abs(speeds[j] - target) < minChange) {
+      // El motivo describe solo el horizonte inmediato (1,5 km, Hellström 2009).
+      if (lengthM < LOOKAHEAD_M) {
+        rise += (plan[j].gradePct / 100) * plan[j].lengthM;
+        horizonM += plan[j].lengthM;
+      }
       lengthM += plan[j].lengthM;
-      rise += (plan[j].gradePct / 100) * plan[j].lengthM;
       j += 1;
     }
-    const gradePct = lengthM > 0 ? (rise / lengthM) * 100 : plan[i].gradePct;
+    if (lengthM < minHold && j < plan.length) continue;
+    const gradePct = horizonM > 0 ? (rise / horizonM) * 100 : plan[i].gradePct;
     const action = target > current ? "subir" : "bajar";
-    const announceAtM = Math.max(lastChangeM, changeAtM - lead);
+    const announceAtM = Math.max(lastChangeM, changeAtM - leadFor(current, target));
     const distanceText = formatDistance(changeAtM - announceAtM);
     cues.push({
       announceAtM,
@@ -102,7 +122,7 @@ export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): S
       targetKph: target,
       action,
       reason: describeTerrain(gradePct),
-      voiceText: `${changeAtM - announceAtM >= 50 ? `En ${distanceText}, ` : ""}${action === "subir" ? "sube" : "baja"} a ${target}. ${describeTerrain(gradePct).replace(/^./, (c) => c.toUpperCase())} durante ${formatDistance(lengthM)}.`,
+      voiceText: `${changeAtM - announceAtM >= 50 ? `En ${distanceText}, ` : ""}${action === "subir" ? "sube" : "baja"} a ${target}. ${describeTerrain(gradePct).replace(/^./, (c) => c.toUpperCase())}; mantén ${target} durante ${formatDistance(lengthM)}.`,
       version: CUES_VERSION,
     });
     current = target;

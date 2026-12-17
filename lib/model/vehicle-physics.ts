@@ -5,7 +5,7 @@
  *   F_rodadura = m · g · Crr · cos θ
  *   F_pendiente = m · g · sin θ
  *   F_aero     = ½ · ρ · CdA · (v + v_viento)² · signo
- *   E_rueda    = (F_rodadura + F_pendiente + F_aero) · L + ½ · m · (v₂² − v₁²)
+ *   E_rueda    = (F_rodadura + F_pendiente + F_aero) · L + ½ · m·(1+δ) · (v₂² − v₁²)
  *   E_comb     = max(E_rueda, 0) / η_marginal + P_base · t
  *   litros     = E_comb / PCI_volumétrico
  *
@@ -33,6 +33,8 @@ export interface VehiclePhysicsParams {
   massKg: number;
   /** Coeficiente aerodinámico × área frontal, m². */
   cdaM2: number;
+  /** Factor de inercia rotacional δ (m_eff = m·(1+δ)); 0,03–0,05 en turismos. */
+  rotationalInertiaFactor?: number;
   /** Coeficiente de resistencia a la rodadura, adimensional. */
   crr: number;
   /** Rendimiento marginal depósito→rueda (pendiente de la línea de Willans). */
@@ -65,6 +67,7 @@ export const GENERIC_COMPACT_HEV: VehiclePhysicsParams = {
   label: "Híbrido compacto genérico (sin calibrar)",
   massKg: 1600,
   cdaM2: 0.72,
+  rotationalInertiaFactor: 0.04,
   crr: 0.009,
   marginalEfficiency: 0.33,
   basePowerW: 2000,
@@ -90,6 +93,26 @@ export function msToKph(ms: number): number {
 /** Ángulo a partir de pendiente en %. */
 export function gradeToAngle(gradePct: number): number {
   return Math.atan(gradePct / 100);
+}
+
+export function effectiveMassKg(params: VehiclePhysicsParams): number {
+  return params.massKg * (1 + (params.rotationalInertiaFactor ?? 0));
+}
+
+/**
+ * Pendiente neutra (%, negativa): bajada a la que la gravedad iguala rodadura +
+ * aerodinámica a velocidad constante. Más inclinada que esto, el crucero tiene
+ * que frenar o regenerar para no ganar velocidad.
+ *   sin θ_n = −(m·g·Crr·cos θ + ½·ρ·CdA·v²) / (m·g)
+ */
+export function neutralGradePct(params: VehiclePhysicsParams, speedKph: number, env: Environment = STANDARD_ENVIRONMENT): number {
+  const v = speedKph / 3.6 + env.headwindMs;
+  const aero = 0.5 * env.airDensityKgM3 * params.cdaM2 * v * Math.abs(v);
+  const weight = params.massKg * GRAVITY;
+  // Iteración de punto fijo para el cos θ de la rodadura (converge en 2–3 pasos).
+  let theta = 0;
+  for (let i = 0; i < 5; i += 1) theta = Math.asin(Math.min(1, (weight * params.crr * Math.cos(theta) + aero) / weight));
+  return -Math.tan(theta) * 100;
 }
 
 export interface RoadLoadBreakdown {
@@ -133,7 +156,7 @@ export function segmentEnergy(
   if (speedMs <= 0) throw new Error("La velocidad del tramo debe ser positiva.");
   if (lengthM <= 0) throw new Error("La longitud del tramo debe ser positiva.");
   const timeS = lengthM / speedMs;
-  const kineticJ = 0.5 * params.massKg * (speedMs * speedMs - entrySpeedMs * entrySpeedMs);
+  const kineticJ = 0.5 * effectiveMassKg(params) * (speedMs * speedMs - entrySpeedMs * entrySpeedMs);
   const wheelEnergyJ = roadLoad(params, speedMs, gradePct, env).totalN * lengthM + kineticJ;
   const positiveJ = Math.max(wheelEnergyJ, 0);
   const negativeJ = Math.max(-wheelEnergyJ, 0);

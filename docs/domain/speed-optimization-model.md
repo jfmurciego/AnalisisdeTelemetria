@@ -1,6 +1,6 @@
 # Modelo de optimización de velocidad
 
-Versiones: física `0.1.0`, calibración `0.1.0`, optimizador `0.1.0`, sweet spot `0.1.0`, avisos `0.1.0`.
+Versiones: física `0.1.0`, calibración `0.1.0`, ventanas estables `0.1.0`, optimizador `0.1.0`, sweet spot `0.1.0`, avisos `0.2.0`.
 
 ## Física (`lib/model/vehicle-physics.ts`)
 
@@ -9,7 +9,8 @@ Versiones: física `0.1.0`, calibración `0.1.0`, optimizador `0.1.0`, sweet spo
 | Rodadura | `m·g·Crr·cos θ` | N |
 | Pendiente | `m·g·sin θ`, `θ = atan(pendiente_%/100)` | N |
 | Aerodinámica | `½·ρ·CdA·(v+v_viento)·|v+v_viento|` | N |
-| Energía en rueda del tramo | `F_total·L + ½·m·(v₂²−v₁²)` | J |
+| Energía en rueda del tramo | `F_total·L + ½·m·(1+δ)·(v₂²−v₁²)`, δ = 0,04 | J |
+| Pendiente neutra | `sin θ_n = −(m·g·Crr·cos θ + ½·ρ·CdA·v²)/(m·g)` (≈ −3,9 % a 120) | % |
 | Combustible | `(max(E_rueda,0)/η + P_base·t) / PCI` | L |
 | Regeneración | `max(−E_rueda,0)·η_regen` | J |
 
@@ -21,10 +22,15 @@ Todos los parámetros del perfil genérico son `assumed`. Solo un perfil `calibr
 
 Regresión lineal de `P_comb = q·PCI/3600` sobre `[1, v, v³, m·g·sin θ·v]`. Se descartan muestras con `|a| > 0,15 m/s²`, `v < 40 km/h` o `q < 0,3 L/h`. Parámetros fuera de rango físico se sustituyen por los de partida y se emite aviso. Se publican `RMSE` (L/h) y `R²`.
 
+## Ventanas estables (`lib/model/steady-windows.ts`)
+
+Ventanas de 10 s dentro de un segmento de continuidad, con velocidad y caudal presentes en todos los fotogramas, `v̄ ≥ 40 km/h`, `|a| ≤ 0,15 m/s²` (pendiente por mínimos cuadrados) y rango de velocidad ≤ 4 km/h. Distancia por trapecios. La pendiente solo se asigna si existe un perfil alineado; si no, la ventana lleva `GRADE_UNKNOWN` y no entra en la calibración salvo que se acepte explícitamente suponer llano. La curva empírica consumo–velocidad agrupa en clases de 5 km/h y pondera por distancia (Σ L / Σ km).
+
 ## Optimizador (`lib/optimizer/speed-profile.ts`)
 
 - Perfil remuestreado en tramos de 200 m con pendiente media y límite mínimo del tramo.
-- Velocidades discretas de 1 km/h en `[min, max]` y nunca por encima del límite.
+- Velocidades discretas de 1 km/h en `[min, max]` y nunca por encima del límite. Banda recomendada para el asistente: `[set − 8, min(set, límite)]` (`cruiseBand`). Si un límite cae por debajo de la banda, la banda se desplaza en ese tramo; bajar de la banda solo se permite para transiciones, con penalización dominante.
+- `forcedBrakingSegments` marca los tramos en que la bajada supera la pendiente neutra.
 - Transición factible si `v₂²−v₁² ≤ 2·a_max·L` (0,4 m/s²) o `v₁²−v₂² ≤ 2·d_max·L` (0,5 m/s²).
 - Coste: `precio·(litros − litros_eq_regen) + VdT·horas`. Frontera: se cobra la energía cinética inicial y se abona la final.
 - Programación dinámica exacta sobre la rejilla: `O(tramos · velocidades²)`.
@@ -36,7 +42,7 @@ Regresión lineal de `P_comb = q·PCI/3600` sobre `[1, v, v³, m·g·sin θ·v]`
 
 ## Avisos (`lib/optimizer/cues.ts`)
 
-Mediana móvil de 3 tramos, cambio mínimo 3 km/h, separación mínima 800 m, anticipación 300 m. Texto en castellano preparado para síntesis de voz. Los avisos son orientativos.
+Mediana móvil de 3 tramos, cambio mínimo 3 km/h, separación mínima 1 km, consigna mantenida al menos 500 m, anticipación = 10 s a la velocidad actual + distancia de transición a 0,4 m/s². El motivo describe el horizonte de 1,5 km. Valores tomados de `docs/research/aplicacion-al-proyecto.md` (Hellström 2009). Texto en castellano preparado para síntesis de voz. Los avisos son orientativos.
 
 ## Limitaciones conocidas
 

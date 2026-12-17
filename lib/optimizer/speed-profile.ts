@@ -15,6 +15,8 @@
 
 import {
   batteryToFuelL,
+  effectiveMassKg,
+  neutralGradePct,
   kphToMs,
   segmentEnergy,
   STANDARD_ENVIRONMENT,
@@ -83,6 +85,21 @@ export interface SpeedPlan {
   version: string;
 }
 
+/**
+ * Banda de consigna recomendada para un asistente humano (Hellström et al. 2009,
+ * ver docs/research): desde `set − margen` hasta `min(set, límite)`. Nunca por encima del límite.
+ */
+export function cruiseBand(setKph: number, marginKph = 8, legalLimitKph?: number): SpeedBand {
+  const maxKph = Math.min(setKph, legalLimitKph ?? Infinity);
+  return { minKph: Math.max(1, maxKph - marginKph), maxKph, entrySpeedKph: maxKph };
+}
+
+/** Tramos cuya bajada supera la pendiente neutra a la velocidad dada: el crucero frenará o regenerará. */
+export function forcedBrakingSegments(params: VehiclePhysicsParams, segments: RoadSegment[], speedKph: number, env: Environment = STANDARD_ENVIRONMENT): RoadSegment[] {
+  const neutral = neutralGradePct(params, speedKph, env);
+  return segments.filter((segment) => segment.gradePct < neutral);
+}
+
 /** Remuestrea un perfil longitudinal en tramos de longitud fija con pendiente media. */
 export function buildSegments(points: ProfilePoint[], segmentLengthM = 200): RoadSegment[] {
   if (points.length < 2) throw new Error("El perfil necesita al menos dos puntos.");
@@ -112,6 +129,8 @@ export function buildSegments(points: ProfilePoint[], segmentLengthM = 200): Roa
   return segments;
 }
 
+const BELOW_BAND_PENALTY_EUR_PER_KPH = 1000;
+
 function evaluate(params: VehiclePhysicsParams, segment: RoadSegment, speedKph: number, entryKph: number, objective: OptimizationObjective, env: Environment) {
   const energy = segmentEnergy(params, segment.lengthM, segment.gradePct, kphToMs(speedKph), kphToMs(entryKph), env);
   const creditL = objective.creditRegen === false ? 0 : batteryToFuelL(params, energy.regenJ);
@@ -126,7 +145,7 @@ function evaluate(params: VehiclePhysicsParams, segment: RoadSegment, speedKph: 
  */
 function kineticFuelCostEur(params: VehiclePhysicsParams, speedKph: number, objective: OptimizationObjective): number {
   const v = kphToMs(speedKph);
-  return (objective.fuelPriceEurPerL * (0.5 * params.massKg * v * v)) / params.marginalEfficiency / params.fuelLhvJPerL;
+  return (objective.fuelPriceEurPerL * (0.5 * effectiveMassKg(params) * v * v)) / params.marginalEfficiency / params.fuelLhvJPerL;
 }
 
 function feasible(fromKph: number, toKph: number, lengthM: number, band: SpeedBand): boolean {
@@ -168,9 +187,20 @@ export function optimizeSpeedProfile(params: VehiclePhysicsParams, segments: Roa
   if (segments.length === 0) throw new Error("No hay tramos que optimizar.");
   if (band.minKph <= 0 || band.maxKph < band.minKph) throw new Error("Banda de velocidad inválida.");
   const step = band.stepKph ?? 1;
+  // Si un límite queda por debajo de la banda, la banda se desplaza en ese tramo
+  // conservando su anchura: [límite − anchura, límite].
+  const width = band.maxKph - band.minKph;
+  const range = (segment: RoadSegment) => {
+    const max = Math.min(band.maxKph, segment.speedLimitKph ?? Infinity);
+    return { min: Math.max(step, Math.min(band.minKph, max - width)), max };
+  };
+  const lowest = Math.min(...segments.map((segment) => range(segment).min));
   const grid: number[] = [];
-  for (let v = band.minKph; v <= band.maxKph + 1e-9; v += step) grid.push(Math.round(v * 10) / 10);
-  const allowed = (segment: RoadSegment) => grid.map((v) => v <= (segment.speedLimitKph ?? Infinity) + 1e-9);
+  for (let v = lowest; v <= band.maxKph + 1e-9; v += step) grid.push(Math.round(v * 10) / 10);
+  const allowed = (segment: RoadSegment) => grid.map((v) => v <= range(segment).max + 1e-9);
+  // Ir por debajo de la banda solo se permite para transiciones (p. ej. salir de un
+  // límite inferior sin poder acelerar a tiempo) y con una penalización dominante.
+  const penalty = (segment: RoadSegment, v: number) => Math.max(0, range(segment).min - v) * BELOW_BAND_PENALTY_EUR_PER_KPH;
 
   const n = segments.length;
   const s = grid.length;
@@ -183,7 +213,7 @@ export function optimizeSpeedProfile(params: VehiclePhysicsParams, segments: Roa
     const entry = band.entrySpeedKph ?? grid[j];
     if (!feasible(entry, grid[j], segments[0].lengthM, band)) continue;
     const boundary = band.entrySpeedKph === undefined ? kineticFuelCostEur(params, entry, objective) : 0;
-    cost[0][j] = boundary + evaluate(params, segments[0], grid[j], entry, objective, env).costEur;
+    cost[0][j] = boundary + penalty(segments[0], grid[j]) + evaluate(params, segments[0], grid[j], entry, objective, env).costEur;
   }
   for (let i = 1; i < n; i += 1) {
     const ok = allowed(segments[i]);
@@ -192,7 +222,7 @@ export function optimizeSpeedProfile(params: VehiclePhysicsParams, segments: Roa
       for (let k = 0; k < s; k += 1) {
         if (!Number.isFinite(cost[i - 1][k])) continue;
         if (!feasible(grid[k], grid[j], segments[i].lengthM, band)) continue;
-        const candidate = cost[i - 1][k] + evaluate(params, segments[i], grid[j], grid[k], objective, env).costEur;
+        const candidate = cost[i - 1][k] + penalty(segments[i], grid[j]) + evaluate(params, segments[i], grid[j], grid[k], objective, env).costEur;
         if (candidate < cost[i][j]) {
           cost[i][j] = candidate;
           parent[i][j] = k;

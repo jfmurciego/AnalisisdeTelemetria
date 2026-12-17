@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { calibrateWillans, type SteadySample } from "../lib/model/calibration.ts";
-import { GENERIC_COMPACT_HEV, segmentEnergy, steadyConsumptionL100, steadyFuelRateLph } from "../lib/model/vehicle-physics.ts";
+import { GENERIC_COMPACT_HEV, neutralGradePct, segmentEnergy, steadyConsumptionL100, steadyFuelRateLph } from "../lib/model/vehicle-physics.ts";
 import { buildSpeedCues } from "../lib/optimizer/cues.ts";
-import { buildSegments, constantSpeedPlan, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
+import { buildSegments, constantSpeedPlan, cruiseBand, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
 import { breakEvenValueOfTime, speedCostTable } from "../lib/optimizer/sweet-spot.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -94,10 +94,11 @@ test("sweet spot moves up with the value of time", () => {
 test("cues are spaced, meaningful and in Spanish", async () => {
   const segments = await syntheticSegments();
   const plan = optimizeSpeedProfile(vehicle, segments, { minKph: 90, maxKph: 120, entrySpeedKph: 120 }, { ...objective, valueOfTimeEurPerH: 16 });
-  const cues = buildSpeedCues(plan.segments, { minChangeKph: 3, minSpacingM: 800 });
+  const cues = buildSpeedCues(plan.segments);
   assert.equal(cues[0].action, "mantener");
   for (let i = 1; i < cues.length; i += 1) {
-    assert.ok(cues[i].changeAtM - cues[i - 1].changeAtM >= 800);
+    assert.ok(cues[i].changeAtM - cues[i - 1].changeAtM >= 1000);
+    assert.ok(cues[i].changeAtM - cues[i].announceAtM > 300, "aviso con antelación de al menos 10 s a velocidad de autovía");
     assert.ok(Math.abs(cues[i].targetKph - cues[i].fromKph) >= 3);
     assert.match(cues[i].voiceText, /(sube|baja) a \d+/);
   }
@@ -107,4 +108,21 @@ test("profile parser rejects invalid rows without filling them", () => {
   const parsed = parseRouteProfileCsv("distance_m;elevation_m\n0;100\n100;x\n200;104\n");
   assert.equal(parsed.points.length, 2);
   assert.deepEqual(parsed.rejectedRows, [3]);
+});
+
+test("neutral grade at 120 km/h matches the literature order of magnitude (~ -3,9 %)", () => {
+  const neutral = neutralGradePct(vehicle, 120);
+  assert.ok(neutral < -3.5 && neutral > -4.3, `θn = ${neutral}`);
+  assert.ok(neutralGradePct(vehicle, 90) > neutral, "a menos velocidad la pendiente neutra es más suave");
+});
+
+test("forced braking segments are the steep descents of the synthetic pass", async () => {
+  const segments = await syntheticSegments();
+  const forced = forcedBrakingSegments(vehicle, segments, 120);
+  assert.ok(forced.length > 0);
+  assert.ok(forced.every((s) => s.gradePct < -3.5 && s.startM >= 20000 && s.startM < 28000));
+});
+
+test("cruise band never exceeds the legal limit", () => {
+  assert.deepEqual(cruiseBand(130, 8, 120), { minKph: 112, maxKph: 120, entrySpeedKph: 120 });
 });
