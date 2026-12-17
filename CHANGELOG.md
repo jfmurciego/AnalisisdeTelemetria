@@ -4,6 +4,16 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Modelo físico de carga en carretera con línea de Willans y crédito de regeneración híbrida (`lib/model/vehicle-physics.ts`).
+- Calibración por mínimos cuadrados de `CdA`, `Crr`, `η` y `P_base` con muestras estables (`lib/model/calibration.ts`).
+- Optimizador de consigna por tramos con programación dinámica: modos valor del tiempo, presupuesto de tiempo y frontera de Pareto.
+- Sweet spot de velocidad estacionaria y valor del tiempo de indiferencia entre consignas.
+- Avisos de consigna suavizados y redactados para voz.
+- Lector de perfiles `distance_m;elevation_m;speed_limit_kph`, script `scripts/optimize-route.ts` y perfil sintético de puerto.
+- Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
+
 ## [0.3.0] - 2026-09-14
 
 ### Added

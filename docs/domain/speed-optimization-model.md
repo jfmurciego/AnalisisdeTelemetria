@@ -1,0 +1,45 @@
+# Modelo de optimización de velocidad
+
+Versiones: física `0.1.0`, calibración `0.1.0`, optimizador `0.1.0`, sweet spot `0.1.0`, avisos `0.1.0`.
+
+## Física (`lib/model/vehicle-physics.ts`)
+
+| Término | Fórmula | Unidades |
+|---|---|---|
+| Rodadura | `m·g·Crr·cos θ` | N |
+| Pendiente | `m·g·sin θ`, `θ = atan(pendiente_%/100)` | N |
+| Aerodinámica | `½·ρ·CdA·(v+v_viento)·|v+v_viento|` | N |
+| Energía en rueda del tramo | `F_total·L + ½·m·(v₂²−v₁²)` | J |
+| Combustible | `(max(E_rueda,0)/η + P_base·t) / PCI` | L |
+| Regeneración | `max(−E_rueda,0)·η_regen` | J |
+
+`PCI` gasolina = 32,0 MJ/L. La regeneración se convierte a litros equivalentes con `batteryFuelEquivalentLPerKWh` solo en el coste y en `netFuelL`; el consumo medido nunca se altera.
+
+Todos los parámetros del perfil genérico son `assumed`. Solo un perfil `calibrated` puede respaldar una recomendación con confianza superior a `provisional`.
+
+## Calibración (`lib/model/calibration.ts`)
+
+Regresión lineal de `P_comb = q·PCI/3600` sobre `[1, v, v³, m·g·sin θ·v]`. Se descartan muestras con `|a| > 0,15 m/s²`, `v < 40 km/h` o `q < 0,3 L/h`. Parámetros fuera de rango físico se sustituyen por los de partida y se emite aviso. Se publican `RMSE` (L/h) y `R²`.
+
+## Optimizador (`lib/optimizer/speed-profile.ts`)
+
+- Perfil remuestreado en tramos de 200 m con pendiente media y límite mínimo del tramo.
+- Velocidades discretas de 1 km/h en `[min, max]` y nunca por encima del límite.
+- Transición factible si `v₂²−v₁² ≤ 2·a_max·L` (0,4 m/s²) o `v₁²−v₂² ≤ 2·d_max·L` (0,5 m/s²).
+- Coste: `precio·(litros − litros_eq_regen) + VdT·horas`. Frontera: se cobra la energía cinética inicial y se abona la final.
+- Programación dinámica exacta sobre la rejilla: `O(tramos · velocidades²)`.
+- Presupuesto de tiempo: bisección sobre VdT (multiplicador de Lagrange) hasta cumplir `t ≤ t_ref·(1+x%)`.
+
+## Sweet spot (`lib/optimizer/sweet-spot.ts`)
+
+`coste_€/100km(v) = precio·L/100km(v) + VdT·100/v`. VdT de indiferencia entre `v₁<v₂`: `precio·(L₂−L₁)/(t₁−t₂)`.
+
+## Avisos (`lib/optimizer/cues.ts`)
+
+Mediana móvil de 3 tramos, cambio mínimo 3 km/h, separación mínima 800 m, anticipación 300 m. Texto en castellano preparado para síntesis de voz. Los avisos son orientativos.
+
+## Limitaciones conocidas
+
+- Willans lineal: no modela marchas, mapa BSFC ni gestión híbrida.
+- Sin GPS en la línea base: la calibración real necesita alinear pendiente.
+- Densidad del aire y viento constantes salvo que se pase un `Environment`.

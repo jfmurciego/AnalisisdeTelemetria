@@ -1,0 +1,159 @@
+/**
+ * Modelo físico de carga en carretera y consumo de combustible (Willans).
+ *
+ * Fórmulas (SI):
+ *   F_rodadura = m · g · Crr · cos θ
+ *   F_pendiente = m · g · sin θ
+ *   F_aero     = ½ · ρ · CdA · (v + v_viento)² · signo
+ *   E_rueda    = (F_rodadura + F_pendiente + F_aero) · L + ½ · m · (v₂² − v₁²)
+ *   E_comb     = max(E_rueda, 0) / η_marginal + P_base · t
+ *   litros     = E_comb / PCI_volumétrico
+ *
+ * Cuando E_rueda < 0 el vehículo debe frenar; un híbrido recupera una fracción
+ * (`regenEfficiency`) que se contabiliza como crédito de batería, separado del
+ * combustible, y solo se convierte a litros equivalentes con un factor declarado.
+ *
+ * Todos los parámetros por defecto son supuestos (`assumed`) hasta calibrarse
+ * con telemetría propia mediante `calibrateWillans`.
+ */
+
+export const PHYSICS_MODEL_VERSION = "0.1.0";
+
+export const GRAVITY = 9.80665;
+/** Poder calorífico inferior de la gasolina E5 ≈ 32,0 MJ/L. */
+export const GASOLINE_LHV_J_PER_L = 32.0e6;
+export const DIESEL_LHV_J_PER_L = 35.8e6;
+
+export type ParameterSource = "assumed" | "datasheet" | "calibrated";
+
+export interface VehiclePhysicsParams {
+  id: string;
+  label: string;
+  /** Masa en orden de marcha + ocupantes + carga, kg. */
+  massKg: number;
+  /** Coeficiente aerodinámico × área frontal, m². */
+  cdaM2: number;
+  /** Coeficiente de resistencia a la rodadura, adimensional. */
+  crr: number;
+  /** Rendimiento marginal depósito→rueda (pendiente de la línea de Willans). */
+  marginalEfficiency: number;
+  /** Potencia química consumida con independencia de la carga (fricción, auxiliares), W. */
+  basePowerW: number;
+  /** Fracción de la energía de frenado recuperada en batería (0 si no es híbrido). */
+  regenEfficiency: number;
+  /** Litros de combustible equivalentes a 1 kWh de batería (≈ 1 / (η_motor·PCI)). */
+  batteryFuelEquivalentLPerKWh: number;
+  fuelLhvJPerL: number;
+  source: ParameterSource;
+  notes: string[];
+}
+
+export interface Environment {
+  airDensityKgM3: number;
+  /** Viento de cara positivo, m/s. */
+  headwindMs: number;
+}
+
+export const STANDARD_ENVIRONMENT: Environment = { airDensityKgM3: 1.2, headwindMs: 0 };
+
+/**
+ * Perfil genérico de SUV híbrido compacto (clase Kia Niro/Sportage HEV).
+ * Valores de orden de magnitud, no del vehículo concreto: deben calibrarse.
+ */
+export const GENERIC_COMPACT_HEV: VehiclePhysicsParams = {
+  id: "generic-compact-hev",
+  label: "Híbrido compacto genérico (sin calibrar)",
+  massKg: 1600,
+  cdaM2: 0.72,
+  crr: 0.009,
+  marginalEfficiency: 0.33,
+  basePowerW: 2000,
+  regenEfficiency: 0.6,
+  batteryFuelEquivalentLPerKWh: 0.32,
+  fuelLhvJPerL: GASOLINE_LHV_J_PER_L,
+  source: "assumed",
+  notes: [
+    "Masa con conductor y equipaje ligero.",
+    "CdA = Cd 0,29–0,33 × área 2,3–2,5 m².",
+    "η marginal y P_base deben sustituirse por los calibrados con pasadas propias.",
+  ],
+};
+
+export function kphToMs(kph: number): number {
+  return kph / 3.6;
+}
+
+export function msToKph(ms: number): number {
+  return ms * 3.6;
+}
+
+/** Ángulo a partir de pendiente en %. */
+export function gradeToAngle(gradePct: number): number {
+  return Math.atan(gradePct / 100);
+}
+
+export interface RoadLoadBreakdown {
+  rollingN: number;
+  gradeN: number;
+  aeroN: number;
+  totalN: number;
+}
+
+export function roadLoad(params: VehiclePhysicsParams, speedMs: number, gradePct: number, env: Environment = STANDARD_ENVIRONMENT): RoadLoadBreakdown {
+  const theta = gradeToAngle(gradePct);
+  const rollingN = params.massKg * GRAVITY * params.crr * Math.cos(theta);
+  const gradeN = params.massKg * GRAVITY * Math.sin(theta);
+  const relative = speedMs + env.headwindMs;
+  const aeroN = 0.5 * env.airDensityKgM3 * params.cdaM2 * relative * Math.abs(relative);
+  return { rollingN, gradeN, aeroN, totalN: rollingN + gradeN + aeroN };
+}
+
+export interface SegmentEnergy {
+  timeS: number;
+  wheelEnergyJ: number;
+  fuelL: number;
+  /** Energía devuelta a la batería, J (≥ 0). */
+  regenJ: number;
+  /** Energía disipada en frenos no recuperada, J (≥ 0). */
+  brakeLossJ: number;
+}
+
+/**
+ * Energía de un tramo recorrido a velocidad media `speedMs`, pasando de
+ * `entrySpeedMs` a `speedMs` dentro del propio tramo.
+ */
+export function segmentEnergy(
+  params: VehiclePhysicsParams,
+  lengthM: number,
+  gradePct: number,
+  speedMs: number,
+  entrySpeedMs: number = speedMs,
+  env: Environment = STANDARD_ENVIRONMENT,
+): SegmentEnergy {
+  if (speedMs <= 0) throw new Error("La velocidad del tramo debe ser positiva.");
+  if (lengthM <= 0) throw new Error("La longitud del tramo debe ser positiva.");
+  const timeS = lengthM / speedMs;
+  const kineticJ = 0.5 * params.massKg * (speedMs * speedMs - entrySpeedMs * entrySpeedMs);
+  const wheelEnergyJ = roadLoad(params, speedMs, gradePct, env).totalN * lengthM + kineticJ;
+  const positiveJ = Math.max(wheelEnergyJ, 0);
+  const negativeJ = Math.max(-wheelEnergyJ, 0);
+  const fuelJ = positiveJ / params.marginalEfficiency + params.basePowerW * timeS;
+  const regenJ = negativeJ * params.regenEfficiency;
+  return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
+}
+
+/** Litros equivalentes de una energía de batería según el factor del perfil. */
+export function batteryToFuelL(params: VehiclePhysicsParams, energyJ: number): number {
+  return (energyJ / 3.6e6) * params.batteryFuelEquivalentLPerKWh;
+}
+
+/** Consumo estacionario en L/100 km a velocidad y pendiente constantes. */
+export function steadyConsumptionL100(params: VehiclePhysicsParams, speedKph: number, gradePct = 0, env: Environment = STANDARD_ENVIRONMENT): number {
+  const result = segmentEnergy(params, 100_000, gradePct, kphToMs(speedKph), kphToMs(speedKph), env);
+  return result.fuelL;
+}
+
+/** Caudal estacionario en L/h. */
+export function steadyFuelRateLph(params: VehiclePhysicsParams, speedKph: number, gradePct = 0, env: Environment = STANDARD_ENVIRONMENT): number {
+  return (steadyConsumptionL100(params, speedKph, gradePct, env) * speedKph) / 100;
+}
