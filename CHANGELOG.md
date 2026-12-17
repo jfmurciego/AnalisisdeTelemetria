@@ -16,6 +16,7 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Pendiente neutra, tramos de frenada forzada, banda de consigna `[set − 8, límite]` e inercia rotacional.
 - Script local `scripts/calibrate-from-telemetry.ts`: curva empírica y calibración provisional con sesiones privadas, solo agregados.
 - Calibración con η fijado cuando no hay variación de pendiente (sesiones sin GPS).
+- Panel "Optimizador de consigna" en la app: carga de perfil CSV, modos consumo / equilibrio / tiempo, precio, consigna, perfil y consigna recomendada frente a crucero fijo, avisos con lectura por voz (Web Speech API, local).
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
 
 ## [0.3.0] - 2026-09-14
