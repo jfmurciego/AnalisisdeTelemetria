@@ -126,3 +126,15 @@ test("forced braking segments are the steep descents of the synthetic pass", asy
 test("cruise band never exceeds the legal limit", () => {
   assert.deepEqual(cruiseBand(130, 8, 120), { minKph: 112, maxKph: 120, entrySpeedKph: 120 });
 });
+
+test("flat-only samples fix η and still fit drag and rolling terms", () => {
+  const truth = { ...vehicle, cdaM2: 0.66, crr: 0.01, basePowerW: 1800 };
+  const samples: SteadySample[] = [60, 70, 80, 90, 100, 110, 120, 130].flatMap((speedKph) =>
+    [0, 0, 0].map(() => ({ speedKph, gradePct: 0, fuelRateLph: steadyFuelRateLph(truth, speedKph) })),
+  );
+  const result = calibrateWillans(samples, vehicle);
+  assert.ok(result.warnings.includes("ETA_FIJADA_SIN_VARIACION_DE_PENDIENTE"));
+  assert.equal(result.params.marginalEfficiency, vehicle.marginalEfficiency);
+  assert.ok(Math.abs(result.params.cdaM2 - 0.66) < 0.01);
+  assert.ok(Math.abs(result.params.crr - 0.01) < 0.0005);
+});

@@ -99,7 +99,16 @@ export function calibrateWillans(samples: SteadySample[], base: VehiclePhysicsPa
     return [1, v, v ** 3, base.massKg * GRAVITY * Math.sin(gradeToAngle(sample.gradePct)) * v];
   });
   const targets = usable.map((sample) => (sample.fuelRateLph * base.fuelLhvJPerL) / 3600);
-  const coeffs = leastSquares(features, targets);
+  // Sin variación de pendiente, 1/η no es identificable: se fija η del perfil base
+  // y se ajustan solo [P_base, m·g·Crr/η, ½·ρ·CdA/η].
+  const gradeVariance = (() => {
+    const mean = usable.reduce((sum, s) => sum + s.gradePct, 0) / usable.length;
+    return usable.reduce((sum, s) => sum + (s.gradePct - mean) ** 2, 0) / usable.length;
+  })();
+  const etaFixed = gradeVariance < 0.25;
+  if (etaFixed) warnings.push("ETA_FIJADA_SIN_VARIACION_DE_PENDIENTE");
+  const reduced = etaFixed ? leastSquares(features.map((row) => row.slice(0, 3)), targets.map((y, i) => y - features[i][3] / base.marginalEfficiency)) : undefined;
+  const coeffs = etaFixed ? (reduced ? [...reduced, 1 / base.marginalEfficiency] : undefined) : leastSquares(features, targets);
   if (!coeffs) throw new Error("Calibración degenerada: las muestras no cubren velocidades o pendientes distintas.");
 
   const [basePowerW, rollCoeff, aeroCoeff, inverseEta] = coeffs;
@@ -109,7 +118,7 @@ export function calibrateWillans(samples: SteadySample[], base: VehiclePhysicsPa
   if (grades.size < 3) warnings.push("RANGO_PENDIENTE_ESTRECHO");
 
   let marginalEfficiency = 1 / inverseEta;
-  if (!(inverseEta > 0) || marginalEfficiency > 0.45 || marginalEfficiency < 0.15) {
+  if (!etaFixed && (!(inverseEta > 0) || marginalEfficiency > 0.45 || marginalEfficiency < 0.15)) {
     warnings.push("ETA_FUERA_DE_RANGO_FISICO_SE_CONSERVA_BASE");
     marginalEfficiency = base.marginalEfficiency;
   }
@@ -123,8 +132,9 @@ export function calibrateWillans(samples: SteadySample[], base: VehiclePhysicsPa
     warnings.push("CDA_FUERA_DE_RANGO_SE_CONSERVA_BASE");
     cdaM2 = base.cdaM2;
   }
-  const safeBase = basePowerW > 0 ? basePowerW : base.basePowerW;
-  if (!(basePowerW > 0)) warnings.push("P_BASE_NO_POSITIVA_SE_CONSERVA_BASE");
+  const baseInRange = basePowerW > 0 && basePowerW < 10_000;
+  const safeBase = baseInRange ? basePowerW : base.basePowerW;
+  if (!baseInRange) warnings.push("P_BASE_FUERA_DE_RANGO_SE_CONSERVA_BASE");
 
   const predicted = features.map((row) => row.reduce((sum, x, j) => sum + x * coeffs[j], 0));
   const toLph = (watts: number) => (watts * 3600) / base.fuelLhvJPerL;

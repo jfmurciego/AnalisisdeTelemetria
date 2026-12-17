@@ -20,7 +20,9 @@ Todos los parámetros del perfil genérico son `assumed`. Solo un perfil `calibr
 
 ## Calibración (`lib/model/calibration.ts`)
 
-Regresión lineal de `P_comb = q·PCI/3600` sobre `[1, v, v³, m·g·sin θ·v]`. Se descartan muestras con `|a| > 0,15 m/s²`, `v < 40 km/h` o `q < 0,3 L/h`. Parámetros fuera de rango físico se sustituyen por los de partida y se emite aviso. Se publican `RMSE` (L/h) y `R²`.
+Regresión lineal de `P_comb = q·PCI/3600` sobre `[1, v, v³, m·g·sin θ·v]`. Se descartan muestras con `|a| > 0,15 m/s²`, `v < 40 km/h` o `q < 0,3 L/h`. Parámetros fuera de rango físico se sustituyen por los de partida y se emite aviso. Se publican `RMSE` (L/h) y `R²`. Si la pendiente no varía (sesiones sin GPS tratadas como llano), `1/η` no es identificable: se fija η del perfil base y se ajustan solo `P_base`, `Crr` y `CdA`, con aviso `ETA_FIJADA_SIN_VARIACION_DE_PENDIENTE`. `P_base` fuera de 0–10 kW se rechaza.
+
+Uso local: `node --experimental-strip-types scripts/calibrate-from-telemetry.ts sesion1.csv sesion2.csv --assume-flat`. Solo imprime agregados.
 
 ## Ventanas estables (`lib/model/steady-windows.ts`)
 

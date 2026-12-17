@@ -14,6 +14,8 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Lector de perfiles `distance_m;elevation_m;speed_limit_kph`, script `scripts/optimize-route.ts` y perfil sintético de puerto.
 - Ventanas estables de telemetría para calibración y curva empírica consumo–velocidad por clases de 5 km/h.
 - Pendiente neutra, tramos de frenada forzada, banda de consigna `[set − 8, límite]` e inercia rotacional.
+- Script local `scripts/calibrate-from-telemetry.ts`: curva empírica y calibración provisional con sesiones privadas, solo agregados.
+- Calibración con η fijado cuando no hay variación de pendiente (sesiones sin GPS).
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
 
 ## [0.3.0] - 2026-09-14
