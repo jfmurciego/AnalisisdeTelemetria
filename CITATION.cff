@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "Si usas este software o sus datos, cítalo con estos metadatos."
+title: "Análisis de Telemetría: velocidad de crucero óptima por tramo en autovías españolas"
+abstract: >-
+  Herramientas abiertas para construir perfiles altimétricos de autovías y
+  autopistas españolas a partir de OpenStreetMap y del MDT del IGN, modelar el
+  consumo de un vehículo y calcular la velocidad de crucero recomendada por
+  tramo. Versión preliminar: la metodología de segmentación está en revisión.
+type: software
+authors:
+  - family-names: "Murciego"
+    given-names: "Jesus"
+    alias: "jfmurciego"
+repository-code: "https://github.com/jfmurciego/AnalisisdeTelemetria"
+license: MIT
+version: "0.3.0"
+date-released: "2026-09-14"
+keywords:
+  - eco-driving
+  - velocidad óptima
+  - control de crucero
+  - perfil longitudinal
+  - modelo digital del terreno
+  - OpenStreetMap
+  - autovías
+  - España
