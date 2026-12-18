@@ -138,25 +138,28 @@ export const KIA_HEV_PRELIMINARY_ENVELOPE: VehiclePhysicsParams = {
 };
 
 /**
- * Mejor ajuste de la pasada real con término de velocidad (régimen), versión 2:
- * pasada completa La Bañeza–Madrid alineada con el perfil IGN de la A-6
- * (9.915 de 12.976 s emparejados, 615 ventanas de 10 s, RMSE 1,40 L/h):
- *   caudal ≈ 1,158 + 0,178·P_rueda[kW] + 0,025·v[km/h] L/h, con motor encendido.
- * Sin codo de alta carga hasta 42 kW (máximo observado); por encima es extrapolación.
- * Reproduce la curva llana medida (≈ 6,0 L/100 km a 120 km/h).
- * Versión 1 (ventanas de 20 s, tramo parcial): 0,42 + 0,215·P + 0,026·v. η y P
- * se expresan con la física usada en la alineación (CdA 0,57), por eso η sale alto:
- * es una escala interna coherente, no el rendimiento del motor.
- * Para decidir se usa la variante "decisión" (sin apagado de motor), que es convexa
- * y evita que la programación dinámica alterne acelerar y planear para apagar el motor.
+ * Ajuste v3 de la pasada A-6 completa (La Bañeza–Madrid, 9.915 s alineados con el perfil IGN).
+ *   caudal ≈ 1,84 + P_rueda[kW] / (0,36 · 8,889) L/h con motor encendido; ≈ 0 con P ≤ 0.
+ * Por qué η fijo en 0,36 y sin término de velocidad:
+ * - La pendiente caudal/potencia depende de la ventana: 10 s → η aparente 0,64; 60 s → 0,41;
+ *   120 s → 0,36. La batería amortigua los picos cortos (repechos), pero la potencia sostenida
+ *   se paga a ≈ 0,36. Los tramos del optimizador duran 30–60 s, así que manda la sostenida.
+ * - Con ventanas de 120 s el término de velocidad se anula (0,000), y con 10 s (v2: 0,025·v)
+ *   no está identificado: el 90 % de los datos está entre 107 y 131 km/h.
+ * Ordenada media de las ventanas de 120 s con η = 0,36 (n = 51, RMSE 1,84 L/h, e.e. 0,26 L/h).
+ * Llano: 5,4 L/100 km a 100 km/h, 6,05 a 120 (medido ≈ 6,0), 7,6 a 150 (+42 % frente a 100).
+ * Fuera de 105–135 km/h y de 42 kW es extrapolación física, no dato.
+ * Repechos cortos: cuestan menos de lo que dice el modelo (la batería los cubre).
+ * Para decidir se usa la variante "decisión" (sin apagado de motor), convexa, para que la
+ * programación dinámica no alterne acelerar y planear para apagar el motor.
  */
 export const KIA_HEV_FITTED: VehiclePhysicsParams = {
   ...KIA_HEV_PRELIMINARY,
   id: "kia-hev-a6-fit",
-  label: "Kia híbrido (ajuste con régimen v2, pasada A-6 completa)",
-  marginalEfficiency: 1 / (0.178 * 8.889),
-  basePowerW: (1.158 * GASOLINE_LHV_J_PER_L) / 3600,
-  distanceFuelJPerM: (0.025 * 3.6 * GASOLINE_LHV_J_PER_L) / 3600,
+  label: "Kia híbrido (ajuste v3, potencia sostenida, pasada A-6)",
+  marginalEfficiency: 0.36,
+  basePowerW: (1.84 * GASOLINE_LHV_J_PER_L) / 3600,
+  distanceFuelJPerM: 0,
   engineOffWhenNoLoad: true,
 };
 
