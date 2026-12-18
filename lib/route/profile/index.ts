@@ -6,3 +6,4 @@ export * from "./dem.ts";
 export * from "./smoothing.ts";
 export * from "./importer.ts";
 export * from "./sources.ts";
+export * from "./catalog.ts";

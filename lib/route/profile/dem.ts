@@ -151,7 +151,18 @@ export function parseCoverageJson(input: string | CovJson, fallbackCrs?: GridCrs
 }
 
 export function gridSource(id: string, description: string, grid: RegularGrid): ElevationSource {
-  return { id, description, sample: (point) => sampleGrid(grid, point) };
+  if (grid.crs.kind !== "geographic") return { id, description, sample: (point) => sampleGrid(grid, point) };
+  // Descarte rápido por extensión para mosaicos de cientos de teselas geográficas.
+  const xs = [grid.originX, grid.originX + (grid.nx - 1) * grid.stepX];
+  const ys = [grid.originY, grid.originY + (grid.ny - 1) * grid.stepY];
+  const [west, east] = [Math.min(...xs) - Math.abs(grid.stepX), Math.max(...xs) + Math.abs(grid.stepX)];
+  const [south, north] = [Math.min(...ys) - Math.abs(grid.stepY), Math.max(...ys) + Math.abs(grid.stepY)];
+  return {
+    id,
+    description,
+    sample: (point) =>
+      point.longitude < west || point.longitude > east || point.latitude < south || point.latitude > north ? undefined : sampleGrid(grid, point),
+  };
 }
 
 /** Mosaico: devuelve el primer valor válido en el orden dado (prioridad por resolución). */

@@ -18,6 +18,8 @@ import {
   haversineM,
   measurePolyline,
   movingAverageByDistance,
+  repairImplausibleGrades,
+  connectChains,
   parseAsciiGrid,
   parseCoverageJson,
   parseKilometerTag,
@@ -318,4 +320,40 @@ test("optimizer adapter emits distance_m;elevation_m;speed_limit_kph per contigu
   assert.equal(parts.length, 2);
   assert.equal(parts[1].points[0].distanceM, 0);
   assert.ok(parts[1].startPkKm > 109);
+});
+
+test("implausible grades (unmapped viaduct) are repaired explicitly, plausible ones untouched", () => {
+  // Rampa del 3 % con un "valle" de 40 m (viaducto sin etiquetar) entre 1 000 y 1 200 m.
+  const points = Array.from({ length: 121 }, (_, i) => {
+    const distanceM = i * 25;
+    const valley = distanceM > 1_000 && distanceM < 1_200 ? -40 : 0;
+    return { distanceM, elevationM: 500 + 0.03 * distanceM + valley };
+  });
+  const result = repairImplausibleGrades(points, { maxGradePct: 8 });
+  assert.equal(result.spans.length, 1);
+  assert.equal(result.spans[0].resolved, true);
+  for (let i = 0; i < points.length; i += 1) assert.ok(Math.abs((result.elevations[i] as number) - (500 + 0.03 * points[i].distanceM)) < 1e-6);
+  const untouched = repairImplausibleGrades(points.map((p) => ({ distanceM: p.distanceM, elevationM: 500 + 0.06 * p.distanceM })), { maxGradePct: 8 });
+  assert.equal(untouched.spans.length, 0);
+});
+
+test("chains separated by an unreferenced merge are connected through the road network", () => {
+  const way = (id: number, nodes: number[], coords: Array<[number, number]>, ref?: string) => ({
+    type: "way" as const,
+    id,
+    nodes,
+    geometry: coords.map(([lat, lon]) => ({ lat, lon })),
+    tags: { highway: "motorway", ...(ref ? { ref } : {}) },
+  });
+  const a = way(1, [1, 2], [[40, -4], [40, -3.99]], "A-6");
+  const gap = way(2, [2, 3], [[40, -3.99], [40, -3.98]]);
+  const b = way(3, [3, 4], [[40, -3.98], [40, -3.97]], "A-6");
+  const chains = assembleChains([a, b]);
+  assert.equal(chains.length, 2);
+  const connected = connectChains(chains, [a, gap, b]);
+  assert.equal(connected.length, 1);
+  assert.deepEqual(connected[0].wayIds, [1, 2, 3]);
+  assert.equal(connected[0].connectors.length, 1);
+  assert.ok(Math.abs(connected[0].connectors[0].lengthM - 853) < 5);
+  assert.ok(Math.abs(connected[0].lengthM - 3 * 853) < 15);
 });

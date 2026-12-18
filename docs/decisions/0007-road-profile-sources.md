@@ -21,3 +21,10 @@ servicio abierto que entregue directamente el perfil longitudinal oficial por PK
 La calidad del PK depende del mapeo de hitos en OSM y se informa por perfil. Las licencias ODbL y
 CC BY 4.0 exigen atribución en cualquier producto derivado. Un cambio de reglas incrementa
 `ROAD_PROFILE_VERSION`.
+
+## Addendum 2026-12-18: fuentes de respaldo
+
+Cuando Overpass o el IGN no son accesibles se usan Overture Maps (OSM republicado en AWS) y el
+Copernicus DEM GLO-30. Ambas son oficiales y abiertas, pero sin hitos y con un DSM de 30 m: el PK es
+provisional y la rasante necesita la reparación de pendientes implausibles. En cuanto haya acceso al
+MDT05 del IGN y a Overpass, los perfiles se regeneran con esas fuentes y se comparan.

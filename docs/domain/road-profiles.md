@@ -21,6 +21,22 @@ La colección por defecto es `EL.ElevationGridCoverage_25830_5_PB` (peninsular y
 La sintaxis `bbox=` + `f=json` es la de OGC API – Coverages; debe confirmarse en `/openapi` del servicio
 antes de una descarga masiva, y `--idee-collection` permite cambiar a una colección de 25 m.
 
+### Fuentes alternativas (sin Overpass ni IGN)
+
+| Dato | Fuente | Herramienta | Licencia |
+|---|---|---|---|
+| Eje, estructuras, límites, `ref` | Overture Maps, tema `transportation` (derivado de OSM), bucket público `overturemaps-us-west-2` | `scripts/overture/extract_roads.py` → JSON con forma Overpass | ODbL 1.0 |
+| Cota | Copernicus DEM GLO-30 (ESA), bucket público `copernicus-dem-30m` | `scripts/dem/copernicus_corridor.py` → teselas ASC EPSG:4326 a lo largo de la vía | Copernicus (atribución DLR/Airbus/ESA) |
+
+Overture no publica hitos: el sentido se elige con `startNear` (punto cercano al PK 0) y el PK es la
+progresiva desde ese origen (`pk.method = distance-offset`, provisional). GLO-30 es un DSM de 30 m: la
+reparación de pendientes implausibles (paso 6 bis) es imprescindible con esta fuente.
+
+`scripts/build-road-catalog.ts` genera ambos sentidos de las autovías de `SPANISH_RADIAL_MOTORWAYS`
+(`lib/route/profile/catalog.ts`) y un `catalog-summary.json` con longitud, cotas, desnivel acumulado y
+percentiles de pendiente. El sentido decreciente arranca junto al final del creciente y toma su longitud
+como PK inicial, de modo que ambos comparten escala kilométrica.
+
 ## Procedimiento
 
 1. **Filtrado OSM.** Vías `motorway|trunk|primary` cuyo `ref` (separado por `;`) coincide exactamente
@@ -33,6 +49,10 @@ antes de una descarga masiva, y `--idee-collection` permite cambiar a una colecc
    El sentido (`increasing`/`decreasing`) se infiere de esa subsecuencia. Se elige la cadena más larga
    cuyo sentido coincide con el pedido. Entre anclas se interpola; fuera, se extrapola con pendiente
    unitaria y la muestra lleva `PK_EXTRAPOLATED`. Sin hitos, `method = distance-offset` y aviso.
+3 bis. **Conectores.** Si la carretera queda partida (fusiones o tramos sin `ref`, como la
+   incorporación de la AP-6 en Adanero), desde el final de cada cadena se busca por Dijkstra, sobre
+   todas las vías `motorway|trunk|primary` y sus enlaces, el camino más corto (≤ 5 km) hasta el inicio
+   de otra cadena con rumbo compatible. Cada conector se informa en `warnings`.
 4. **Remuestreo.** Paso constante (`stepM`, 25 m por defecto) por distancia haversine acumulada.
 5. **Cota.** Interpolación bilineal en el MDT (UTM por series de Krüger, ETRS89≈WGS84). Fuera de
    cobertura o con NODATA la cota queda **ausente** (`ELEVATION_MISSING`), nunca cero.
@@ -41,6 +61,12 @@ antes de una descarga masiva, y `--idee-collection` permite cambiar a una colecc
    válidas situadas a `structureMarginM` (20 m) fuera de la estructura. Las muestras afectadas llevan
    `ELEVATION_STRUCTURE_INTERPOLATED`, conservan `elevationRawM` y la estructura queda listada en
    `coverage.structures`. Si falta un estribo, se conserva el terreno y se marca `STRUCTURE_UNRESOLVED`.
+6 bis. **Pendientes implausibles.** Con ventana de 100 m, toda pendiente superior a
+   `maxPlausibleGradePct` (8 % por defecto, por encima del máximo de proyecto de una autovía) se trata
+   como estructura sin etiquetar o desajuste MDT/eje: el tramo se ensancha 50 m y, si hace falta, hasta
+   3 km, y se sustituye por la recta entre apoyos que sí cumple el máximo. Se marca
+   `ELEVATION_GRADE_REPAIRED` y se lista en `coverage.gradeRepairs`; si no hay recta válida,
+   `ELEVATION_GRADE_IMPLAUSIBLE` y se conserva la cota.
 7. **Suavizado.** Media móvil centrada de `smoothingWindowM` (100 m) dentro de tramos contiguos.
 8. **Pendiente.** `calculateWindowedGrade` (ADR-0003) con `gradeWindowM` (200 m) sobre cada tramo
    contiguo de `toRoutePointSegments`. Un hueco de MDT parte el tramo.
@@ -78,6 +104,21 @@ node --experimental-strip-types scripts/import-road-profile.ts \
 peaje Villalba–Adanero lleva esa referencia; si sus hitos usan otra numeración, el calibrador los
 rechazará como incoherentes (`sources.pk.rejected`) y ese tramo se interpolará entre anclas A-6.
 Revise `warnings` y `alternativeChains`: una carretera fragmentada en OSM produce varias cadenas.
+
+## Primeros resultados (Overture 2026-12-16 + GLO-30)
+
+| Autovía | Creciente | Decreciente | Cota máx. | Contraste |
+|---|---|---|---|---|
+| A-1 Madrid–Burgos | 244,5 km | 244,0 km | 1 435 m | Somosierra 1 444 m |
+| A-2 Madrid–Zaragoza | 325,0 km | 326,3 km | 1 215 m | |
+| A-3 Madrid–Valencia | 346,9 km | 346,7 km | 971 m | |
+| A-4 Madrid–Cádiz | 517,4 km | 517,4 km | 814 m | Despeñaperros |
+| A-5 Madrid–Badajoz | 375,3 km | 401,7 km | 673 m | creciente empieza en Navalcarnero |
+| A-6 Madrid–A Coruña | 588,8 km | 589,3 km | 1 307 m | Manzanal ≈1 230 m, Piedrafita ≈1 100 m |
+
+Los perfiles generados están fuera de Git (carpeta compartida del proyecto `perfiles-carreteras/`).
+La A-2 se interrumpe en Zaragoza en OSM; la A-5 creciente pierde los primeros ~26 km urbanos
+(Madrid–Navalcarnero) porque los tramos con `ref` no conectan en ≤ 5 km.
 
 ## Limitaciones conocidas
 

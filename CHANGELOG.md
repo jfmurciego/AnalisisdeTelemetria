@@ -10,6 +10,9 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Referenciación lineal progresiva ↔ PK con filtrado de hitos incoherentes y marcas de extrapolación.
 - Corrección explícita de la cota en viaductos y túneles, suavizado sin relleno de huecos y exportación CSV/JSON `road-profile-v0.1.0`.
 - CLI `scripts/import-road-profile.ts` y autovía sintética XS-6 con fixtures regenerables.
+- Adaptador al CSV del optimizador (`distance_m;elevation_m;speed_limit_kph`).
+- Fuentes de respaldo: extractor de Overture Maps y recorte de Copernicus DEM GLO-30.
+- Conectores entre tramos sin `ref`, reparación explícita de pendientes implausibles y catálogo de autovías radiales (`scripts/build-road-catalog.ts`).
 
 ## [0.3.0] - 2026-09-14
 

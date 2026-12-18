@@ -1,10 +1,11 @@
 import type { RoutePoint } from "../../domain/types.ts";
 import { calculateWindowedGrade } from "../gradient.ts";
 import type { ElevationSource } from "./dem.ts";
-import { assembleChains, extractMilestones, extractRoadWays, type ChainOptions, type OverpassResponse, type RoadChain } from "./osm.ts";
+import { haversineM } from "./geodesy.ts";
+import { assembleChains, connectChains, extractMilestones, extractRoadWays, type ChainOptions, type OverpassResponse, type OverpassWay, type RoadChain } from "./osm.ts";
 import { calibratePk, pkAtDistance, type PkCalibration, type PkTrend } from "./pk.ts";
 import { dedupeVertices, measurePolyline, resampleByDistance } from "./polyline.ts";
-import { correctStructures, movingAverageByDistance, type StructureSpan } from "./smoothing.ts";
+import { correctStructures, movingAverageByDistance, repairImplausibleGrades, type GradeRepairSpan, type StructureSpan } from "./smoothing.ts";
 
 export const ROAD_PROFILE_VERSION = "road-profile-v0.1.0";
 
@@ -12,7 +13,9 @@ export type ProfileFlag =
   | "ELEVATION_MISSING"
   | "ELEVATION_STRUCTURE_INTERPOLATED"
   | "STRUCTURE_UNRESOLVED"
-  | "PK_EXTRAPOLATED";
+  | "PK_EXTRAPOLATED"
+  | "ELEVATION_GRADE_REPAIRED"
+  | "ELEVATION_GRADE_IMPLAUSIBLE";
 
 export interface RoadProfileSample {
   /** Progresiva a lo largo de la calzada elegida, desde su origen (m). */
@@ -43,6 +46,20 @@ export interface RoadProfileParams {
   gradeWindowM: number;
   structureMarginM: number;
   maxMilestoneOffsetM: number;
+  /**
+   * Pendiente máxima plausible (%) sobre 100 m. Por encima se repara la cota (estructuras sin
+   * etiquetar, estribos desplazados). 0 desactiva la reparación.
+   */
+  maxPlausibleGradePct: number;
+  /** Longitud máxima de un conector sin `ref` entre dos cadenas de la carretera. 0 lo desactiva. */
+  maxConnectorM: number;
+  /**
+   * Sin hitos, el sentido no se puede inferir: se elige la cadena más larga que empieza más cerca
+   * de este punto que de su final (p. ej. Madrid para la A-6 creciente).
+   */
+  startNear?: { latitude: number; longitude: number };
+  /** PK del origen de la cadena si no hay hitos (p. ej. datos de Overture). */
+  fallbackStartPkKm?: number;
   highways?: string[];
   chain?: ChainOptions;
 }
@@ -59,7 +76,11 @@ export interface RoadProfile {
   lengthM: number;
   pkStartKm: number;
   pkEndKm: number;
-  coverage: { elevationPct: number; structures: Array<Omit<StructureSpan, "anchorBefore" | "anchorAfter"> & { startDistanceM: number; endDistanceM: number }> };
+  coverage: {
+    elevationPct: number;
+    gradeRepairs: Array<{ startDistanceM: number; endDistanceM: number; resolved: boolean }>;
+    structures: Array<Omit<StructureSpan, "anchorBefore" | "anchorAfter"> & { startDistanceM: number; endDistanceM: number }>;
+  };
   alternativeChains: Array<{ lengthM: number; wayCount: number; trend?: PkTrend }>;
   warnings: string[];
   samples: RoadProfileSample[];
@@ -71,7 +92,15 @@ export const DEFAULT_PROFILE_PARAMS: Omit<RoadProfileParams, "refs" | "direction
   gradeWindowM: 200,
   structureMarginM: 20,
   maxMilestoneOffsetM: 60,
+  maxConnectorM: 5_000,
+  maxPlausibleGradePct: 8,
 };
+
+const NETWORK_HIGHWAYS = new Set(["motorway", "trunk", "primary", "motorway_link", "trunk_link", "primary_link"]);
+
+function extractNetworkWays(osm: OverpassResponse): OverpassWay[] {
+  return osm.elements.filter((element): element is OverpassWay => element.type === "way" && NETWORK_HIGHWAYS.has(element.tags?.highway ?? ""));
+}
 
 export interface BuildRoadProfileInput {
   osm: OverpassResponse;
@@ -89,30 +118,46 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   const ways = extractRoadWays(input.osm, { refs: params.refs, highways: params.highways });
   if (ways.length === 0) throw new Error(`No hay vías OSM con ref ${params.refs.join("/")}.`);
   const milestones = extractMilestones(input.osm, params.refs);
-  const chains = assembleChains(ways, params.chain);
+  const chains = connectChains(
+    assembleChains(ways, params.chain),
+    extractNetworkWays(input.osm),
+    { maxConnectorM: params.maxConnectorM },
+  );
 
   const evaluated = chains.map((chain) => {
     const measured = measurePolyline(dedupeVertices(chain.vertices));
-    const calibration = calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM });
+    const calibration = calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM, fallbackStartPkKm: params.fallbackStartPkKm });
     return { chain, measured, calibration };
   });
   const matching = evaluated.filter((entry) => entry.calibration.method === "osm-milestones" && entry.calibration.anchors.length >= 2 && entry.calibration.trend === params.direction);
-  let selected = matching[0];
+  let selected: (typeof evaluated)[number] | undefined = matching[0];
+  if (!selected && params.startNear) {
+    const near = params.startNear;
+    selected = evaluated.find(({ chain: candidate }) => {
+      const first = candidate.vertices[0];
+      const last = candidate.vertices[candidate.vertices.length - 1];
+      return haversineM(first, near) < haversineM(last, near);
+    });
+    if (selected) warnings.push(`Sentido elegido por proximidad del origen a ${near.latitude.toFixed(3)}, ${near.longitude.toFixed(3)} (sin hitos).`);
+  }
   if (!selected) {
     selected = evaluated[0];
     warnings.push(`Sin hitos suficientes para identificar el sentido ${params.direction}; se usa la cadena más larga y el PK es provisional.`);
   }
-  const { chain, measured } = selected;
+  const { chain, measured } = selected as (typeof evaluated)[number];
   const calibration = selected.calibration.trend === params.direction
     ? selected.calibration
-    : calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM, trend: params.direction });
-  if (calibration.method === "distance-offset") warnings.push("PK sin anclas: progresiva desde 0 km.");
+    : calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM, trend: params.direction, fallbackStartPkKm: params.fallbackStartPkKm });
+  if (calibration.method === "distance-offset") warnings.push(`PK sin hitos: progresiva desde ${params.fallbackStartPkKm ?? 0} km (provisional).`);
 
   const totalWayLength = chains.reduce((sum, entry) => sum + entry.lengthM, 0);
   if (chains.length > 2 && chain.lengthM < 0.4 * totalWayLength) {
     warnings.push(`La cadena elegida cubre ${(chain.lengthM / 1000).toFixed(1)} km de ${(totalWayLength / 1000).toFixed(1)} km de vías: la carretera está fragmentada en OSM.`);
   }
   for (const gap of chain.bridgedGapsM) warnings.push(`Unión por proximidad sin nodo compartido: ${gap.toFixed(1)} m.`);
+  for (const connector of chain.connectors) {
+    warnings.push(`Conector sin ref de ${connector.lengthM.toFixed(0)} m (vías ${connector.wayIds.join(",")}) a ${(connector.fromChainEndM / 1000).toFixed(1)} km del origen.`);
+  }
 
   const resampled = resampleByDistance(measured, params.stepM);
   const raw = resampled.map((point) => elevationOrUndefined(input.elevation.sample(point)));
@@ -124,10 +169,19 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
     })),
     params.structureMarginM,
   );
+  const repair =
+    params.maxPlausibleGradePct > 0
+      ? repairImplausibleGrades(
+          resampled.map((point, index) => ({ distanceM: point.distanceM, elevationM: structured.elevations[index] })),
+          { maxGradePct: params.maxPlausibleGradePct },
+        )
+      : { elevations: structured.elevations, spans: [] as GradeRepairSpan[] };
   const smoothed = movingAverageByDistance(
-    resampled.map((point, index) => ({ distanceM: point.distanceM, elevationM: structured.elevations[index] })),
+    resampled.map((point, index) => ({ distanceM: point.distanceM, elevationM: repair.elevations[index] })),
     params.smoothingWindowM,
   );
+  const repairedAt = new Map<number, GradeRepairSpan>();
+  for (const span of repair.spans) for (let k = span.startIndex; k <= span.endIndex; k += 1) repairedAt.set(k, span);
 
   const inStructure = new Map<number, StructureSpan>();
   for (const span of structured.spans) for (let k = span.startIndex; k <= span.endIndex; k += 1) inStructure.set(k, span);
@@ -138,6 +192,9 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
     const span = inStructure.get(index);
     if (span?.resolved) flags.push("ELEVATION_STRUCTURE_INTERPOLATED");
     if (span && !span.resolved) flags.push("STRUCTURE_UNRESOLVED");
+    const gradeRepair = repairedAt.get(index);
+    if (gradeRepair?.resolved) flags.push("ELEVATION_GRADE_REPAIRED");
+    if (gradeRepair && !gradeRepair.resolved) flags.push("ELEVATION_GRADE_IMPLAUSIBLE");
     if (smoothed[index] === undefined) flags.push("ELEVATION_MISSING");
     if (pk.extrapolated) flags.push("PK_EXTRAPOLATED");
     return {
@@ -167,6 +224,10 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   const elevationPct = samples.length > 0 ? (valid / samples.length) * 100 : 0;
   if (elevationPct < 99) warnings.push(`Cobertura de elevación ${elevationPct.toFixed(1)} %: hay tramos sin MDT.`);
   const unresolved = structured.spans.filter((span) => !span.resolved).length;
+  const repairedKm = repair.spans.reduce((sum, span) => sum + (samples[span.endIndex].distanceM - samples[span.startIndex].distanceM), 0) / 1000;
+  if (repair.spans.length > 0) {
+    warnings.push(`${repair.spans.length} tramo(s) con pendiente > ${params.maxPlausibleGradePct} % reparados (${repairedKm.toFixed(1)} km): estructuras sin etiquetar o desajuste MDT/eje.`);
+  }
   if (unresolved > 0) warnings.push(`${unresolved} estructura(s) sin estribos válidos: se conserva la cota del terreno.`);
 
   const last = samples[samples.length - 1];
@@ -190,6 +251,11 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
     pkEndKm: last?.pkKm ?? 0,
     coverage: {
       elevationPct: round(elevationPct, 2),
+      gradeRepairs: repair.spans.map((span) => ({
+        startDistanceM: samples[span.startIndex].distanceM,
+        endDistanceM: samples[span.endIndex].distanceM,
+        resolved: span.resolved,
+      })),
       structures: structured.spans.map((span) => ({
         kind: span.kind,
         startIndex: span.startIndex,

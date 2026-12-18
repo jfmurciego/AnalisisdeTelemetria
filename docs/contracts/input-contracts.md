@@ -47,7 +47,7 @@ Eje ordenado con `distance_m`, `latitude`, `longitude`, `elevation_m`, procedenc
 Versión de perfil: `road-profile-v0.1.0` (ver `docs/domain/road-profiles.md`). CSV con `;`, una línea de
 metadatos `#` y columnas `distance_m;pk_km;latitude;longitude;elevation_m;elevation_raw_m;grade_pct;structure;maxspeed_kph;lanes;flags`.
 Procedencia `external`. Celdas ausentes vacías. `flags` ∈ `ELEVATION_MISSING`, `ELEVATION_STRUCTURE_INTERPOLATED`,
-`STRUCTURE_UNRESOLVED`, `PK_EXTRAPOLATED`, separados por `|`.
+`STRUCTURE_UNRESOLVED`, `PK_EXTRAPOLATED`, `ELEVATION_GRADE_REPAIRED`, `ELEVATION_GRADE_IMPLAUSIBLE`, separados por `|`.
 
 ## Vehículo
 

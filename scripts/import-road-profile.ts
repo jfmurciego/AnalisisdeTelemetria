@@ -13,8 +13,8 @@
  * Por defecto escribe en `data/exports/` (ignorado por Git). Los datos de OSM exigen atribución
  * ODbL y los del IGN/CNIG atribución CC BY 4.0 "© Instituto Geográfico Nacional".
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, extname } from "node:path";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
   buildIdeeCoverageUrl,
@@ -45,6 +45,9 @@ const { values } = parseArgs({
     "overpass-url": { type: "string", default: OVERPASS_DEFAULT_ENDPOINT },
     "save-osm": { type: "string" },
     dem: { type: "string", multiple: true },
+    "dem-dir": { type: "string", multiple: true },
+    "pk-start": { type: "string" },
+    "start-near": { type: "string" },
     "dem-crs": { type: "string", default: "utm30" },
     "fetch-idee": { type: "boolean", default: false },
     "idee-collection": { type: "string", default: IDEE_DEFAULT_COLLECTION },
@@ -58,7 +61,7 @@ const { values } = parseArgs({
 });
 
 function usage(): never {
-  console.log("Uso: import-road-profile --ref A-6 [--ref AP-6] --direction increasing|decreasing (--osm f.json | --fetch-osm) (--dem f.asc [--dem-crs utm29|utm30|utm31|geographic] | --fetch-idee) [--step 25] [--smooth 100] [--grade-window 200] [--out prefijo]");
+  console.log("Uso: import-road-profile --ref A-6 [--ref AP-6] --direction increasing|decreasing (--osm f.json | --fetch-osm) (--dem f.asc | --dem-dir dir [--dem-crs utm29|utm30|utm31|geographic] | --fetch-idee) [--step 25] [--smooth 100] [--grade-window 200] [--pk-start km] [--start-near lat,lon] [--out prefijo]");
   process.exit(values.help ? 0 : 64);
 }
 
@@ -102,7 +105,11 @@ async function loadOsm(refs: string[]): Promise<OverpassResponse> {
 
 async function loadDem(osm: OverpassResponse, refs: string[]): Promise<ElevationSource> {
   const sources: ElevationSource[] = [];
-  for (const path of values.dem ?? []) {
+  const paths = [...(values.dem ?? [])];
+  for (const dir of values["dem-dir"] ?? []) {
+    for (const name of (await readdir(dir)).sort()) if (/\.(asc|covjson|json)$/i.test(name)) paths.push(join(dir, name));
+  }
+  for (const path of paths) {
     const text = await readFile(path, "utf8");
     const extension = extname(path).toLowerCase();
     const grid = extension === ".asc" ? parseAsciiGrid(text, parseCrs(values["dem-crs"] as string)) : parseCoverageJson(text, parseCrs(values["dem-crs"] as string));
@@ -130,6 +137,12 @@ async function loadDem(osm: OverpassResponse, refs: string[]): Promise<Elevation
   return sources.length === 1 ? sources[0] : mosaicSource(sources, sources.length > 3 ? `mosaic(${sources.length})` : undefined);
 }
 
+function parseLatLon(text: string) {
+  const [latitude, longitude] = text.split(",").map(Number);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new Error(`Coordenada no válida: ${text} (use lat,lon)`);
+  return { latitude, longitude };
+}
+
 async function writeJson(path: string, value: unknown) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
@@ -144,7 +157,15 @@ async function main() {
   const profile = buildRoadProfile({
     osm,
     elevation,
-    params: { refs, direction, stepM: Number(values.step), smoothingWindowM: Number(values.smooth), gradeWindowM: Number(values["grade-window"]) },
+    params: {
+      refs,
+      direction,
+      stepM: Number(values.step),
+      smoothingWindowM: Number(values.smooth),
+      gradeWindowM: Number(values["grade-window"]),
+      fallbackStartPkKm: values["pk-start"] === undefined ? undefined : Number(values["pk-start"]),
+      startNear: values["start-near"] ? parseLatLon(values["start-near"]) : undefined,
+    },
   });
   const prefix = values.out ?? `data/exports/roads/${refs[0].toLowerCase()}-${direction}`;
   await writeJson(`${prefix}.profile.json`, profile);

@@ -50,6 +50,8 @@ interface DirectedEdge {
 }
 
 export interface RoadChain {
+  startNode: number;
+  endNode: number;
   wayIds: number[];
   vertices: PolylineVertex[];
   lengthM: number;
@@ -138,12 +140,26 @@ function bearing(a: LatLon, b: LatLon): number {
   return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
+/** Rumbo de salida: desde el primer vértice hasta el primero situado a ≥ `minM` (ignora vértices duplicados). */
+function headingOut(coords: LatLon[], minM = 30): number {
+  const first = coords[0];
+  for (let i = 1; i < coords.length; i += 1) if (haversineM(first, coords[i]) >= minM) return bearing(first, coords[i]);
+  return bearing(first, coords[coords.length - 1]);
+}
+
+/** Rumbo de llegada: desde el último vértice a ≥ `minM` del final hasta el final. */
+function headingIn(coords: LatLon[], minM = 30): number {
+  const last = coords[coords.length - 1];
+  for (let i = coords.length - 2; i >= 0; i -= 1) if (haversineM(coords[i], last) >= minM) return bearing(coords[i], last);
+  return bearing(coords[0], last);
+}
+
+function angleBetween(a: number, b: number): number {
+  return Math.abs(((b - a + 540) % 360) - 180);
+}
+
 function turnAngle(from: DirectedEdge, to: DirectedEdge): number {
-  const n = from.coords.length;
-  const inbound = bearing(from.coords[n - 2], from.coords[n - 1]);
-  const outbound = bearing(to.coords[0], to.coords[1]);
-  const diff = Math.abs(((outbound - inbound + 540) % 360) - 180);
-  return diff;
+  return angleBetween(headingIn(from.coords), headingOut(to.coords));
 }
 
 export interface ChainOptions {
@@ -216,7 +232,14 @@ export function assembleChains(ways: OverpassWay[], options: ChainOptions = {}):
     }
     let lengthM = 0;
     for (let i = 1; i < vertices.length; i += 1) lengthM += haversineM(vertices[i - 1], vertices[i]);
-    chains.push({ wayIds: chainEdges.map((edge) => edge.wayId), vertices, lengthM, bridgedGapsM: gaps });
+    chains.push({
+      startNode: chainEdges[0].startNode,
+      endNode: chainEdges[chainEdges.length - 1].endNode,
+      wayIds: chainEdges.map((edge) => edge.wayId),
+      vertices,
+      lengthM,
+      bridgedGapsM: gaps,
+    });
   };
 
   for (const edge of edges) if (!used.has(edge.key) && isStart(edge)) walk(edge);
@@ -224,6 +247,104 @@ export function assembleChains(ways: OverpassWay[], options: ChainOptions = {}):
   for (const edge of edges) if (!used.has(edge.key)) walk(edge);
 
   return chains.sort((a, b) => b.lengthM - a.lengthM);
+}
+
+export interface ConnectorBridge {
+  fromChainEndM: number;
+  lengthM: number;
+  wayIds: number[];
+  at: LatLon;
+}
+
+export interface ConnectOptions {
+  /** Longitud máxima del conector buscado entre el final de una cadena y el inicio de otra. */
+  maxConnectorM?: number;
+  maxTurnDeg?: number;
+}
+
+/**
+ * Une cadenas de la misma carretera separadas por tramos sin `ref` (fusiones, enlaces, obras):
+ * desde el final de cada cadena busca por Dijkstra, sobre todas las vías transitables, el camino
+ * más corto (≤ `maxConnectorM`) hasta el inicio de otra cadena. Los conectores se registran.
+ */
+export function connectChains(chains: RoadChain[], network: OverpassWay[], options: ConnectOptions = {}): Array<RoadChain & { connectors: ConnectorBridge[] }> {
+  const maxConnectorM = options.maxConnectorM ?? 5_000;
+  const maxTurnDeg = options.maxTurnDeg ?? 75;
+  const edges = network.flatMap(toEdges);
+  const outgoing = new Map<number, DirectedEdge[]>();
+  for (const edge of edges) outgoing.set(edge.startNode, [...(outgoing.get(edge.startNode) ?? []), edge]);
+  const edgeLength = new Map<string, number>();
+  const lengthOf = (edge: DirectedEdge) => {
+    let value = edgeLength.get(edge.key);
+    if (value === undefined) {
+      value = 0;
+      for (let i = 1; i < edge.coords.length; i += 1) value += haversineM(edge.coords[i - 1], edge.coords[i]);
+      edgeLength.set(edge.key, value);
+    }
+    return value;
+  };
+  const headingAtEnd = (vertices: PolylineVertex[]) => headingIn(vertices);
+  const headingAtStart = (vertices: PolylineVertex[]) => headingOut(vertices);
+  const angle = angleBetween;
+
+  const pool = chains.map((chain) => ({ ...chain, vertices: [...chain.vertices], wayIds: [...chain.wayIds], bridgedGapsM: [...chain.bridgedGapsM], connectors: [] as ConnectorBridge[] }));
+  const alive = new Set(pool);
+  let merged = true;
+  while (merged) {
+    merged = false;
+    const ordered = [...alive].sort((a, b) => b.lengthM - a.lengthM);
+    for (const chain of ordered) {
+      if (!alive.has(chain) || chain.vertices.length < 2) continue;
+      const starts = new Map<number, (typeof pool)[number]>();
+      for (const other of alive) if (other !== chain && other.vertices.length >= 2 && other.startNode !== chain.startNode) starts.set(other.startNode, other);
+      // Dijkstra acotado desde el final de la cadena.
+      const dist = new Map<number, number>([[chain.endNode, 0]]);
+      const via = new Map<number, DirectedEdge>();
+      const frontier: Array<[number, number]> = [[0, chain.endNode]];
+      let target: (typeof pool)[number] | undefined;
+      while (frontier.length > 0) {
+        frontier.sort((a, b) => a[0] - b[0]);
+        const [d, node] = frontier.shift() as [number, number];
+        if (d > (dist.get(node) ?? Infinity)) continue;
+        const candidate = starts.get(node);
+        if (candidate && node !== chain.endNode && angle(headingAtEnd(chain.vertices), headingAtStart(candidate.vertices)) <= 120) {
+          target = candidate;
+          break;
+        }
+        if (candidate && node === chain.endNode && angle(headingAtEnd(chain.vertices), headingAtStart(candidate.vertices)) <= maxTurnDeg) {
+          target = candidate;
+          break;
+        }
+        for (const edge of outgoing.get(node) ?? []) {
+          const next = d + lengthOf(edge);
+          if (next > maxConnectorM || next >= (dist.get(edge.endNode) ?? Infinity)) continue;
+          dist.set(edge.endNode, next);
+          via.set(edge.endNode, edge);
+          frontier.push([next, edge.endNode]);
+        }
+      }
+      if (!target) continue;
+      const path: DirectedEdge[] = [];
+      for (let node = target.startNode; node !== chain.endNode; ) {
+        const edge = via.get(node) as DirectedEdge;
+        path.unshift(edge);
+        node = edge.startNode;
+      }
+      const connectorM = path.reduce((sum, edge) => sum + lengthOf(edge), 0);
+      const at = chain.vertices[chain.vertices.length - 1];
+      for (const edge of path) for (const coord of edge.coords.slice(1)) chain.vertices.push({ ...coord, attributes: edge.attributes });
+      chain.vertices.push(...target.vertices.slice(1));
+      if (path.length > 0) chain.connectors.push({ fromChainEndM: chain.lengthM, lengthM: connectorM, wayIds: path.map((edge) => edge.wayId), at });
+      chain.connectors.push(...target.connectors.map((connector) => ({ ...connector, fromChainEndM: connector.fromChainEndM + chain.lengthM + connectorM })));
+      chain.wayIds.push(...path.map((edge) => edge.wayId), ...target.wayIds);
+      chain.bridgedGapsM.push(...target.bridgedGapsM);
+      chain.lengthM += connectorM + target.lengthM;
+      chain.endNode = target.endNode;
+      alive.delete(target);
+      merged = true;
+    }
+  }
+  return [...alive].sort((a, b) => b.lengthM - a.lengthM);
 }
 
 export interface Milestone extends LatLon {

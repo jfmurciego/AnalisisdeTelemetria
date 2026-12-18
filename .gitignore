@@ -69,3 +69,6 @@ credentials.*
 # Synthetic fixtures are the only CSV data allowed in Git
 !tests/fixtures/
 !tests/fixtures/**/*.csv
+
+# Python
+__pycache__/
