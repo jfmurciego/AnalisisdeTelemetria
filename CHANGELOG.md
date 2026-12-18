@@ -4,6 +4,13 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Investigación de eco-driving y velocidad óptima predictiva en `docs/research/`.
+- `lib/analysis/neutral-grade.ts`: pendiente neutra y zonas de frenada forzada del cruise control, con energía a disipar y margen hasta el límite legal.
+- `lib/context/fuel-prices.ts`: lector de la API pública de precios de carburantes, resumen estadístico y filtro por corredor de ruta.
+- Pruebas sintéticas para ambos módulos.
+
 ## [0.3.0] - 2026-09-14
 
 ### Added
