@@ -37,3 +37,10 @@
 - Eliminada la segunda declaración de versión de pnpm en GitHub Actions.
 - `package.json` queda como fuente única para la versión del gestor de paquetes.
 - Sin cambios en las fórmulas ni en el comportamiento analítico.
+
+## 2026-12-18 — Arquitectura nacional y auditoría
+
+- Auditado el mapa de consignas v0.3: agrupa en bloques de ≥ 1 km y pierde las rasantes cortas; el parámetro que decide cuánto variar la velocidad (convexidad del consumo) es un supuesto.
+- En 200 km de la A-6, optimizar a 100 m da 4 veces más ahorro que por bloques; la convexidad del consumo lo mueve entre 0,16 % y 2,33 %.
+- Propuesta de arquitectura para toda España, ADR 0010–0016 y plan por fases.
+- Próximo hito: pasadas con OBD + GPS para medir la curva de consumo del Kia.

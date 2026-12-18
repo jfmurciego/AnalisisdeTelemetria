@@ -4,6 +4,18 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Arquitectura para toda la red española (`docs/architecture/plataforma-nacional.md`) y ADR 0010–0016.
+- Auditoría de la metodología del mapa de consignas v0.3 con script reproducible (`scripts/audit/granularidad.mjs`).
+- Revisión de proyectos similares, fuentes españolas y publicación en Zenodo.
+- Plan por fases con criterios de salida.
+
+### Changed
+
+- README reescrito para público no técnico; la información técnica pasa a `docs/desarrollo.md`.
+- `AGENTS.md`: sin firmas de herramientas en commits, PR ni documentos.
+
 ## [0.3.0] - 2026-09-14
 
 ### Added

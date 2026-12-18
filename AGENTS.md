@@ -8,3 +8,4 @@
 6. `legacy/` solo contiene instantáneas documentales de hitos publicados.
 7. Ninguna recomendación de conducción se presenta como garantía o control autónomo.
 8. No desplegar, publicar, fusionar ni modificar integraciones externas sin autorización expresa.
+9. Commits, PR, issues y documentos no llevan firmas ni menciones de herramientas de asistencia (ni "Generated with", ni `Co-Authored-By`, ni líneas de autoría añadidas).

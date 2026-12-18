@@ -1,82 +1,59 @@
 # Análisis de Telemetría
 
-Plataforma privada y reproducible para convertir telemetría vehicular y contexto de ruta en análisis de eficiencia y waypoints de conducción explicables.
+**A qué velocidad conviene ir en cada tramo de una carretera para gastar menos, sin llegar más tarde.**
 
-## Objetivo
+## Qué es
 
-El flujo recibe cuatro familias de entrada:
+Cuando conduces por autovía con el control de crucero puesto, el coche mantiene la misma velocidad suba o baje la carretera. Eso no siempre es lo más eficiente. En una subida, forzar el motor para no perder velocidad gasta mucho. En una bajada, frenar para no pasarte desperdicia la energía que la propia cuesta te regala.
 
-1. **Vía:** geometría, PK, elevación, rasante y límites.
-2. **Vehículo:** telemetría, configuración mecánica, transmisión y PIDs.
-3. **Clima:** viento, temperatura, precipitación y presión.
-4. **Tráfico:** velocidades observadas, incidencias y nivel de servicio.
+Este proyecto estudia la forma real de las carreteras españolas (cuánto suben y bajan, metro a metro) y calcula, para cada tramo, qué velocidad conviene llevar según lo que prefieras:
 
-Las normaliza sobre tiempo y distancia, aplica reglas de calidad, distingue hechos medidos de valores derivados y genera recomendaciones georreferenciadas. En vehículos automáticos recomienda principalmente velocidad y anticipación; solo propone marcha cuando la configuración declara transmisión manual o control manual autorizado.
+- **Gastar lo mínimo** llegando a la misma hora.
+- **Llegar antes** gastando lo mismo.
+- **Equilibrio** entre lo que cuesta el combustible y lo que vale tu tiempo.
 
-## Estado
+El resultado se ve en un mapa y, en el coche, como avisos por voz con antelación: "en 400 metros, cima; afloja a 112" o "bajada larga, deja correr hasta 128".
 
-Versión `0.3.0`: ingesta larga, catálogo Kia, reconstrucción temporal causal y segmentación de discontinuidades. La aplicación genera un informe local por segmento con cobertura, distancia, gasolina, consumo y estado eléctrico. Cada valor alineado conserva su instante original y antigüedad; los huecos no se interpolan.
+## Para quién es
 
-La energía HV permanece bloqueada cuando voltaje y corriente no tienen cobertura simultánea suficiente. Todavía no existe un modelo validado capaz de afirmar una “configuración perfecta”.
+- Para conductores que hacen muchos kilómetros por autovía y quieren entender cómo influye el terreno en su consumo.
+- Para quien investiga sobre eficiencia, conducción ecológica o carreteras, y necesita datos abiertos y comprobables.
 
-## Inicio local
+## Qué hay hoy
 
-Requisitos: Node.js 24 y la versión de pnpm declarada en `package.json`.
+Parte de esto está todavía en revisión antes de integrarse en la versión principal.
 
-```bash
-pnpm install --frozen-lockfile
-pnpm dev
-```
+- Perfiles de altura de 27 autovías y autopistas españolas, en los dos sentidos.
+- Un mapa con la velocidad recomendada por tramo y un modo navegador con avisos.
+- Herramientas para leer los datos del coche (con un lector OBD y la app Car Scanner) y comparar lo que gastaste con lo que dice el modelo.
 
-Validación completa:
+## Lo que todavía no sabemos
 
-```bash
-pnpm verify
-```
+Somos honestos con los límites:
 
-## Arquitectura
+- **Las recomendaciones aún son orientativas.** El modelo de coche se ha ajustado con pocos datos y sin GPS, así que todavía no sabe con precisión cuánto gasta tu coche en una subida concreta. Una revisión interna mostró que el mapa actual es demasiado grueso: agrupa tramos de varios kilómetros y esconde subidas y bajadas cortas. Ver la [auditoría](docs/audit/auditoria-metodologia-v0.3.md).
+- **Solo cubre autovías y autopistas.** El objetivo es toda la red española; el plan está en [plan por fases](docs/plan/plan-por-fases.md).
 
-```mermaid
-flowchart TD
-  A["Vía"] --> E["Alineación espacio-temporal"]
-  B["Vehículo"] --> E
-  C["Clima"] --> E
-  D["Tráfico"] --> E
-  E --> F["Calidad y trazabilidad"]
-  F --> G["Métricas y segmentos"]
-  G --> H["Modelo de recomendación"]
-  H --> I["Waypoints para navegador"]
-```
+## Seguridad
 
-La descripción completa está en [docs/architecture/overview.md](docs/architecture/overview.md). La reconstrucción temporal y sus fórmulas están en [docs/domain/temporal-reconstruction.md](docs/domain/temporal-reconstruction.md).
+Las recomendaciones son una ayuda, nunca una orden. Manda siempre la señalización, el tráfico, el tiempo y tu criterio. El sistema no controla el coche.
 
 ## Privacidad
 
-La aplicación procesa archivos en el navegador. El repositorio acepta exclusivamente fixtures sintéticos. `.gitignore` bloquea patrones de telemetría, GPS, secretos y exportaciones reales. Consulta [SECURITY.md](SECURITY.md).
+Los datos de tu coche y tus trayectos se procesan en tu propio navegador y no se suben a ningún sitio. Este repositorio solo contiene datos de ejemplo inventados.
 
-## Gobierno
+## Datos abiertos
 
-- SemVer y releases etiquetadas.
-- Ramas `feature/*`, `fix/*`, `docs/*` y `chore/*`.
-- PR obligatoria para cambios funcionales.
-- ADR en `docs/decisions/`.
-- Evolución en `CHANGELOG.md` y `docs/progress-log.md`.
-- Snapshot en `legacy/` únicamente al publicar un hito.
+Los perfiles de carretera se construyen con fuentes públicas: el Instituto Geográfico Nacional (IGN/CNIG) y OpenStreetMap. Está previsto publicarlos con un identificador permanente (DOI) en Zenodo para que cualquiera pueda usarlos y citarlos.
 
-## Estructura
+Atribución: © OpenStreetMap contributors (ODbL) · Modelos digitales del terreno © Instituto Geográfico Nacional (CC BY 4.0).
 
-```text
-app/                    aplicación web
-components/             superficies y controles
-lib/domain/             modelo canónico
-lib/telemetry/          ingesta, calidad, tiempo y métricas
-lib/route/              geometría, elevación y pendientes
-lib/optimizer/          recomendaciones y waypoints
-docs/architecture/      arquitectura y flujos
-docs/contracts/         contratos de entrada y salida
-docs/decisions/         decisiones de arquitectura
-docs/domain/            fundamentos y fórmulas
-docs/runbooks/          operación reproducible
-tests/fixtures/         datos exclusivamente sintéticos
-legacy/                 snapshots de releases publicados
-```
+## Más información
+
+| Quiero… | Documento |
+|---|---|
+| Entender cómo funciona por dentro | [Arquitectura para toda España](docs/architecture/plataforma-nacional.md) |
+| Saber por qué se tomó cada decisión | [Decisiones](docs/decisions/) |
+| Ver qué falla del método actual | [Auditoría](docs/audit/auditoria-metodologia-v0.3.md) |
+| Conocer proyectos parecidos | [Proyectos similares](docs/research/proyectos-similares.md) |
+| Instalarlo y desarrollar | [Guía técnica](docs/desarrollo.md) |
