@@ -71,11 +71,17 @@ export const SPANISH_OTHER_MOTORWAY_REFS = [
   "SE-30", "A-480", "VA-30", "A-73", "C-58", "A-26", "A-636", "C-14", "AG-41", "V-21", "AG-31", "BI-636",
   "A-91", "C-35", "LO-20", "MU-32", "AC-14", "SO-20", "A-483", "A-497", "A-14", "CM-43", "SG-20", "Ma-1",
   "GI-20", "S-10", "S-30", "C-33", "V-31", "VG-20", "B-40", "MU-33", "GR-43", "MA-20", "CA-33", "A-491",
-  "A-75", "AG-22", "M-12", "CL-631", "AG-56", "CV-36", "Ma-20", "C-13", "A-65", "MU-30", "B-20", "AG-59",
+  "A-75", "AG-22", "M-12", "CL-631", "AG-56", "CV-36", "C-13", "A-65", "MU-30", "B-20", "AG-59",
   "AG-46", "AV-20", "LE-30", "V-23",
 ];
 
-export const SPANISH_OTHER_MOTORWAYS: RoadCatalogEntry[] = SPANISH_OTHER_MOTORWAY_REFS.map((ref) => ({ ...auto(ref, ""), label: ref, sections: true }));
+// Las referencias se comparan sin distinguir mayúsculas: "MA-20" (Málaga) cubre también la "Ma-20"
+// (Mallorca), que sale como sección propia con los PK de su vial.
+export const SPANISH_OTHER_MOTORWAYS: RoadCatalogEntry[] = SPANISH_OTHER_MOTORWAY_REFS.map((ref) => ({
+  ...auto(ref, ""),
+  label: ref === "MA-20" ? "MA-20 (Málaga) y Ma-20 (Mallorca)" : ref,
+  sections: true,
+}));
 
 export type RoadCatalogName = "radial" | "main" | "other" | "national" | "all";
 

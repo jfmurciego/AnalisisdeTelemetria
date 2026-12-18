@@ -37,6 +37,7 @@ import {
   type OverpassResponse,
   pointToSegmentM,
   reverseChain,
+  roadCatalog,
   tagWaysAlongReference,
 } from "../lib/route/profile/index.ts";
 import { BRIDGE_X, E0, N0, TUNNEL_X, buildSyntheticAsciiGrid, buildSyntheticOverpass, terrain } from "./helpers/synthetic-road.ts";
@@ -444,4 +445,9 @@ test("reverseChain invierte vértices y desplaza los atributos de tramo", () => 
   assert.deepEqual(reversed.vertices.map((v) => v.longitude), [-2.998, -2.999, -3]);
   // El tramo que empieza en el primer vértice invertido es el puente (vía 20); el siguiente, la vía 10.
   assert.deepEqual(reversed.vertices.map((v) => v.attributes?.wayId), [20, 10, 10]);
+});
+
+test("los ids de los catálogos de carreteras son únicos", () => {
+  const ids = [...roadCatalog("all"), ...roadCatalog("national")].map((road) => road.id);
+  assert.equal(new Set(ids).size, ids.length);
 });
