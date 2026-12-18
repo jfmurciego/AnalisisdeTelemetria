@@ -8,3 +8,4 @@ export * from "./importer.ts";
 export * from "./sources.ts";
 export * from "./catalog.ts";
 export * from "./ign.ts";
+export * from "./matching.ts";

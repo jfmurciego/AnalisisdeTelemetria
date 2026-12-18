@@ -42,6 +42,32 @@ Las carreteras discontinuas (`sections: true` en el catálogo: A-8, A-11 y A-40)
 calzada principal, un perfil por cada sección de ≥ 10 km que no se solape con lo ya cubierto, con nombre
 `<id>-<sentido>-pk<inicio>-<fin>`.
 
+### Toda la red de alta capacidad y nacionales
+
+`lib/route/profile/catalog.ts` agrupa las vías en catálogos (`roadCatalog(nombre)`):
+
+- `radial` y `main`: las 27 autovías anteriores.
+- `other`: 126 autovías y autopistas más, estatales y autonómicas (`SPANISH_OTHER_MOTORWAY_REFS`), todas
+  las que tienen ≥ 10 km de calzada con `ref` en Overture 2026-12-16 (p. ej. AP-2, AP-1, A-15, C-25, AP-36,
+  CM-42, M-40, M-50, AG-55, EX-A1). Se perfilan con secciones.
+- `national`: 39 carreteras nacionales (N-) cuyo vial IGN se identifica con algún tramo referenciado.
+
+Overture solo conserva el `ref` de las vías que pertenecen a una relación de ruta de OSM, y la mayoría de
+las N- no la tienen: su trazado llega incompleto. Para reconstruirlo se usan los datos oficiales del IGN:
+
+1. `scripts/ign/fetch-markerposts.ts` identifica el vial IGN de la carretera y descarga sus PK (en vías
+   cortas muestrea más denso: al menos ~8 muestras).
+2. `scripts/ign/fetch-road-links.ts` descarga la geometría oficial (`roadlink`) de los tramos con hitos.
+3. `scripts/ign/tag-roads-from-links.ts` etiqueta con el `ref` las vías trunk/primary de Overture que
+   (a) unen hitos consecutivos por el camino más corto de la red, respetando el sentido único de las
+   calzadas separadas y con un rodeo máximo de 1,6 veces la diferencia de PK (`tagWaysAlongMilestones`), o
+   (b) discurren a ≤ 25 m de la geometría oficial en al menos el 80 % de su longitud
+   (`tagWaysAlongReference`). Conserva además la red cercana sin `ref` para que los conectores crucen
+   travesías y glorietas.
+
+Así OSM aporta sentidos, puentes, túneles y límites, y el IGN decide qué vías son la carretera. La
+descarga del MDT por corredor acepta `--cache-dir` para no repetir las teselas compartidas entre vías.
+
 ### Fuentes alternativas (sin Overpass ni IGN)
 
 | Dato | Fuente | Herramienta | Licencia |

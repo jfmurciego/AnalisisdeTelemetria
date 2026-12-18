@@ -59,6 +59,7 @@ export function ignMarkerPostsToMilestones(collection: IgnFeatureCollection, ref
     if (!geometry || properties.numero === null || properties.numero === undefined) return [];
     if (!properties.localid_vial?.startsWith("VIAL_")) return [];
     const [longitude, latitude] = geometry.coordinates;
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || !Number.isFinite(properties.numero)) return [];
     return [
       {
         nodeId: properties.id_pk ?? Number.NaN,

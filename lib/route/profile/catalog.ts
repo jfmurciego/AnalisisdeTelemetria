@@ -55,3 +55,53 @@ export const SPANISH_MAIN_MOTORWAYS: RoadCatalogEntry[] = [
   { ...auto("A-11", "Autovía del Duero"), sections: true },
   { ...auto("A-40", "Autovía de Castilla-La Mancha"), sections: true },
 ];
+
+/**
+ * Resto de autovías y autopistas (estatales y autonómicas) con ≥ 10 km de calzada en Overture
+ * (release 2026-12-16.0), excluidas las ya catalogadas arriba. Vías a menudo discontinuas: se
+ * perfila la calzada principal y las secciones ≥ 10 km con PK oficial del IGN.
+ */
+export const SPANISH_OTHER_MOTORWAY_REFS = [
+  "AP-2", "AP-1", "A-316", "A-231", "A-15", "C-25", "AP-36", "A-68", "CM-42", "A-318", "A-92N", "A-12",
+  "C-16", "A-601", "EX-A1", "AP-15", "AP-4", "A-54", "C-32", "A-33", "C-17", "A-32", "M-50", "A-381", "A-21",
+  "AP-66", "A-42", "M-40", "AG-55", "R-2", "AP-53", "AG-64", "R-4", "AP-41", "CV-35", "M-30", "AG-11",
+  "A-63", "A-58", "A-35", "A-60", "C-31", "Ma-13", "M-607", "AP-9F", "A-48", "A-70", "AP-71", "A-41",
+  "SE-40", "R-5", "Z-40", "A-64", "AG-53", "AG-57", "R-3", "CM-41", "A-10", "A-55", "A-27", "M-45", "V-30",
+  "AP-46", "GR-30", "AP-61", "A-38", "A-382", "A-92M", "BU-30", "A-334", "Ma-19", "AP-51", "A-376", "A-357",
+  "SE-30", "A-480", "VA-30", "A-73", "C-58", "A-26", "A-636", "C-14", "AG-41", "V-21", "AG-31", "BI-636",
+  "A-91", "C-35", "LO-20", "MU-32", "AC-14", "SO-20", "A-483", "A-497", "A-14", "CM-43", "SG-20", "Ma-1",
+  "GI-20", "S-10", "S-30", "C-33", "V-31", "VG-20", "B-40", "MU-33", "GR-43", "MA-20", "CA-33", "A-491",
+  "A-75", "AG-22", "M-12", "CL-631", "AG-56", "CV-36", "Ma-20", "C-13", "A-65", "MU-30", "B-20", "AG-59",
+  "AG-46", "AV-20", "LE-30", "V-23",
+];
+
+export const SPANISH_OTHER_MOTORWAYS: RoadCatalogEntry[] = SPANISH_OTHER_MOTORWAY_REFS.map((ref) => ({ ...auto(ref, ""), label: ref, sections: true }));
+
+export type RoadCatalogName = "radial" | "main" | "other" | "national" | "all";
+
+/** Catálogo por nombre (`all` = radiales + principales + resto de autovías; las nacionales van aparte). */
+export function roadCatalog(name: string): RoadCatalogEntry[] {
+  if (name === "radial") return SPANISH_RADIAL_MOTORWAYS;
+  if (name === "main") return SPANISH_MAIN_MOTORWAYS;
+  if (name === "other") return SPANISH_OTHER_MOTORWAYS;
+  if (name === "national") return SPANISH_NATIONAL_ROADS;
+  if (name === "all") return [...SPANISH_RADIAL_MOTORWAYS, ...SPANISH_MAIN_MOTORWAYS, ...SPANISH_OTHER_MOTORWAYS];
+  throw new Error(`Catálogo desconocido: ${name}`);
+}
+
+/**
+ * Carreteras nacionales (N-) con algún tramo referenciado en Overture (≥ 5 km), suficiente para
+ * identificar su vial IGN. La geometría completa sale de los enlaces IGR-RT del vial
+ * (`scripts/ign/fetch-road-links.ts`) proyectados sobre la red OSM (`tagWaysAlongReference`).
+ */
+export const SPANISH_NATIONAL_ROAD_REFS = [
+  "N-630", "N-634", "N-340", "N-232", "N-260", "N-122", "N-2", "N-330", "N-110", "N-240", "N-601", "N-435",
+  "N-521", "N-623", "N-433", "N-1", "N-401", "N-625", "N-IV", "N-332", "N-610", "N-501", "N-629",
+  "N-121-A", "N-622", "N-627", "N-121", "N-135", "N-631", "N-113", "N-431", "N-432", "N-637", "N-123",
+  "N-603", "N-124", "N-323", "N-640", "N-111",
+];
+
+/** En OSM/Overture la N-I y la N-II aparecen a veces como "N-1"/"N-2"; "N-I" suele ser la A-1. */
+const NATIONAL_LABELS: Record<string, string> = { "N-1": "N-I (Madrid – Irún)", "N-2": "N-II (Madrid – La Jonquera)" };
+
+export const SPANISH_NATIONAL_ROADS: RoadCatalogEntry[] = SPANISH_NATIONAL_ROAD_REFS.map((ref) => ({ ...auto(ref, ""), label: NATIONAL_LABELS[ref] ?? ref, sections: true }));

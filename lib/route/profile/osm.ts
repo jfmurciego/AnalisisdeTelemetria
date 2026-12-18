@@ -104,7 +104,7 @@ function wayAttributes(way: OverpassWay): SegmentAttributes {
   };
 }
 
-function onewayMode(way: OverpassWay): "forward" | "backward" | "both" {
+export function onewayMode(way: OverpassWay): "forward" | "backward" | "both" {
   const tags = way.tags ?? {};
   const oneway = tags.oneway;
   if (oneway === "-1" || oneway === "reverse") return "backward";
@@ -296,7 +296,12 @@ export function connectChains(chains: RoadChain[], network: OverpassWay[], optio
     for (const chain of ordered) {
       if (!alive.has(chain) || chain.vertices.length < 2) continue;
       const starts = new Map<number, (typeof pool)[number]>();
-      for (const other of alive) if (other !== chain && other.vertices.length >= 2 && other.startNode !== chain.startNode) starts.set(other.startNode, other);
+      // Nunca se enlaza con una cadena que repite vías propias: en calzada única sería la misma
+      // carretera en sentido contrario (un cambio de sentido en una glorieta o enlace).
+      const own = new Set(chain.wayIds);
+      for (const other of alive) {
+        if (other !== chain && other.vertices.length >= 2 && other.startNode !== chain.startNode && !other.wayIds.some((id) => own.has(id))) starts.set(other.startNode, other);
+      }
       // Dijkstra acotado desde el final de la cadena.
       const dist = new Map<number, number>([[chain.endNode, 0]]);
       const via = new Map<number, DirectedEdge>();
@@ -388,4 +393,18 @@ export function extractMilestones(response: OverpassResponse, refs: string[]): M
 
 export function extractRoadWays(response: OverpassResponse, filter: RoadWayFilter): OverpassWay[] {
   return response.elements.filter((element): element is OverpassWay => element.type === "way").filter((way) => wayMatchesFilter(way, filter));
+}
+
+/**
+ * Invierte una cadena. Los atributos de cada vértice describen el tramo que empieza en él, así que
+ * se desplazan un vértice al invertir. Solo tiene sentido para cadenas de vías de doble sentido.
+ */
+export function reverseChain<T extends RoadChain>(chain: T): T {
+  const n = chain.vertices.length;
+  const vertices = chain.vertices.map((_, i) => {
+    const source = chain.vertices[n - 1 - i];
+    const attributes = chain.vertices[Math.max(0, n - 2 - i)].attributes;
+    return { ...source, attributes };
+  });
+  return { ...chain, startNode: chain.endNode, endNode: chain.startNode, vertices, wayIds: [...chain.wayIds].reverse() };
 }

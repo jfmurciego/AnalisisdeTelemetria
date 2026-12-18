@@ -169,7 +169,8 @@ export function gridSource(id: string, description: string, grid: RegularGrid): 
 export function mosaicSource(sources: ElevationSource[], id = "mosaic"): ElevationSource {
   return {
     id,
-    description: sources.map((source) => source.description).join(" + "),
+    // Descripciones únicas, en orden de prioridad (un mosaico de cientos de teselas no las repite).
+    description: [...new Set(sources.map((source) => source.description))].join(" + "),
     sample(point) {
       for (const source of sources) {
         const value = source.sample(point);

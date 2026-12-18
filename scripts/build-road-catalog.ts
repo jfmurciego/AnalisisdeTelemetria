@@ -5,7 +5,7 @@
  *
  *   node --experimental-strip-types scripts/build-road-catalog.ts \
  *     --osm data/exports/overture/es-motorways.overpass.json --dem-root data/exports/dem \
- *     --out data/exports/roads [--catalog radial|main|all] [--only a6] [--fallback-dem-root data/exports/dem-glo30]
+ *     --out data/exports/roads [--catalog radial|main|other|national|all] [--only a6] [--fallback-dem-root data/exports/dem-glo30]
  *
  * El sentido decreciente arranca cerca del final del creciente y hereda su longitud como PK
  * inicial, para que ambos compartan escala kilométrica (provisional si no hay hitos).
@@ -23,8 +23,7 @@ import {
   ignMarkerPostsToMilestones,
   type Milestone,
   profileToCsv,
-  SPANISH_MAIN_MOTORWAYS,
-  SPANISH_RADIAL_MOTORWAYS,
+  roadCatalog,
   toOptimizerSegments,
   type ElevationSource,
   type OverpassResponse,
@@ -44,6 +43,7 @@ const { values } = parseArgs({
     catalog: { type: "string", default: "radial" },
     "pk-root": { type: "string" },
     step: { type: "string", default: "25" },
+    "max-pk-extrapolation": { type: "string" },
   },
 });
 if (!values.osm || !values["dem-root"]) {
@@ -107,8 +107,7 @@ async function writeProfile(prefix: string, profile: RoadProfile) {
 const osm = JSON.parse(await readFile(values.osm, "utf8")) as OverpassResponse;
 await mkdir(values.out as string, { recursive: true });
 const report: Record<string, unknown> = {};
-const catalog =
-  values.catalog === "main" ? SPANISH_MAIN_MOTORWAYS : values.catalog === "all" ? [...SPANISH_RADIAL_MOTORWAYS, ...SPANISH_MAIN_MOTORWAYS] : SPANISH_RADIAL_MOTORWAYS;
+const catalog = roadCatalog(values.catalog as string);
 const summaryPath = join(values.out as string, "catalog-summary.json");
 const previous = await readFile(summaryPath, "utf8").then((text) => JSON.parse(text).roads as Record<string, unknown>, () => ({}));
 Object.assign(report, previous);
@@ -126,7 +125,12 @@ for (const road of catalog) {
     milestones = await readFile(path, "utf8").then((text) => ignMarkerPostsToMilestones(JSON.parse(text)), () => []);
     if (milestones.length === 0) console.error(`${road.label}: sin PK oficiales en ${path}`);
   }
-  const base = { refs: road.refs, stepM: Number(values.step), ...(road.maxConnectorM ? { maxConnectorM: road.maxConnectorM } : {}) };
+  const base = {
+    refs: road.refs,
+    stepM: Number(values.step),
+    ...(road.maxConnectorM ? { maxConnectorM: road.maxConnectorM } : {}),
+    ...(values["max-pk-extrapolation"] ? { maxPkExtrapolationKm: Number(values["max-pk-extrapolation"]) } : {}),
+  };
   let increasing: RoadProfile;
   try {
     increasing = buildRoadProfile({ osm, elevation, milestones, params: { ...base, direction: "increasing", startNear: road.origin, fallbackStartPkKm: road.originPkKm ?? 0 } });
@@ -139,7 +143,8 @@ for (const road of catalog) {
     osm,
     elevation,
     milestones,
-    params: { ...base, direction: "decreasing", startNear: end, fallbackStartPkKm: increasing.pkEndKm },
+    // Con PK oficiales el sentido lo deciden los hitos; el punto de arranque solo sirve sin ellos.
+    params: { ...base, direction: "decreasing", startNear: milestones.length > 0 ? undefined : end, fallbackStartPkKm: increasing.pkEndKm },
   });
   for (const profile of [increasing, decreasing]) await writeProfile(join(values.out as string, `${road.id}-${profile.params.direction}`), profile);
   const sections: Array<ReturnType<typeof summary> & { file: string }> = [];

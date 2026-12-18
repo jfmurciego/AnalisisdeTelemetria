@@ -2,7 +2,7 @@ import type { RoutePoint } from "../../domain/types.ts";
 import { calculateWindowedGrade } from "../gradient.ts";
 import type { ElevationSource } from "./dem.ts";
 import { haversineM } from "./geodesy.ts";
-import { assembleChains, connectChains, extractMilestones, extractRoadWays, type ChainOptions, type OverpassResponse, type Milestone, type OverpassWay, type RoadChain } from "./osm.ts";
+import { assembleChains, connectChains, extractMilestones, extractRoadWays, onewayMode, reverseChain, type ChainOptions, type OverpassResponse, type Milestone, type OverpassWay, type RoadChain } from "./osm.ts";
 import { calibratePk, pkAtDistance, type PkCalibration, type PkTrend } from "./pk.ts";
 import { dedupeVertices, measurePolyline, resampleByDistance } from "./polyline.ts";
 import { correctStructures, movingAverageByDistance, repairImplausibleGrades, type GradeRepairSpan, type StructureSpan } from "./smoothing.ts";
@@ -65,6 +65,11 @@ export interface RoadProfileParams {
   chainRank?: number;
   /** PK del origen de la cadena si no hay hitos (p. ej. datos de Overture). */
   fallbackStartPkKm?: number;
+  /**
+   * Si se indica y hay PK por hitos, el perfil se recorta a [primer ancla − X, último ancla + X] km:
+   * más allá, la cadena suele haber salido de la carretera por un conector.
+   */
+  maxPkExtrapolationKm?: number;
   highways?: string[];
   chain?: ChainOptions;
 }
@@ -129,11 +134,42 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   const milestones = [...extractMilestones(input.osm, params.refs), ...(input.milestones ?? [])].filter(
     (milestone) => !milestone.carriageway || milestone.carriageway === "both" || milestone.carriageway === wanted,
   );
-  const chains = connectChains(
+  const connected = connectChains(
     assembleChains(ways, params.chain),
     extractNetworkWays(input.osm),
     { maxConnectorM: params.maxConnectorM },
   );
+  // En carreteras de calzada única cada cadena vale para los dos sentidos: el ensamblado por
+  // sentido puede romper la cadena inversa en otro punto, así que se ofrece también la inversa.
+  // Se admite si ≥ 80 % de su longitud es de doble sentido (el resto, tramos desdoblados cortos,
+  // se recorre por la calzada contraria, paralela y con la misma rasante a efectos del perfil).
+  const wayLengthM = new Map<number, { lengthM: number; twoWay: boolean }>();
+  for (const way of ways) {
+    const points = (way.geometry ?? []).flatMap((p) => (p ? [{ latitude: p.lat, longitude: p.lon }] : []));
+    let lengthM = 0;
+    for (let i = 1; i < points.length; i += 1) lengthM += haversineM(points[i - 1], points[i]);
+    wayLengthM.set(way.id, { lengthM, twoWay: onewayMode(way) === "both" });
+  }
+  const oneWayShare = (chain: RoadChain) => {
+    let total = 0;
+    let oneWay = 0;
+    for (const id of new Set(chain.wayIds)) {
+      const entry = wayLengthM.get(id);
+      if (!entry) continue;
+      total += entry.lengthM;
+      if (!entry.twoWay) oneWay += entry.lengthM;
+    }
+    return total > 0 ? oneWay / total : 1;
+  };
+  const reversedChains = new Set<RoadChain>();
+  const reversed = connected
+    .filter((chain) => oneWayShare(chain) <= 0.2)
+    .map((chain) => {
+      const reversedChain = reverseChain(chain);
+      reversedChains.add(reversedChain);
+      return reversedChain;
+    });
+  const chains = [...connected, ...reversed].sort((a, b) => b.lengthM - a.lengthM);
 
   const evaluated = chains.map((chain) => {
     const measured = measurePolyline(dedupeVertices(chain.vertices));
@@ -162,8 +198,11 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
     : calibratePk(measured, milestones, { maxOffsetM: params.maxMilestoneOffsetM, trend: params.direction, fallbackStartPkKm: params.fallbackStartPkKm });
   if (calibration.method === "distance-offset") warnings.push(`PK sin hitos: progresiva desde ${params.fallbackStartPkKm ?? 0} km (provisional).`);
 
-  const totalWayLength = chains.reduce((sum, entry) => sum + entry.lengthM, 0);
-  if (chains.length > 2 && chain.lengthM < 0.4 * totalWayLength) {
+  if (reversedChains.has(chain) && oneWayShare(chain) > 0) {
+    warnings.push(`Cadena de calzada única recorrida a la inversa: ${(oneWayShare(chain) * 100).toFixed(0)} % de su longitud son tramos desdoblados de sentido único.`);
+  }
+  const totalWayLength = connected.reduce((sum, entry) => sum + entry.lengthM, 0);
+  if (connected.length > 2 && chain.lengthM < 0.4 * totalWayLength) {
     warnings.push(`La cadena elegida cubre ${(chain.lengthM / 1000).toFixed(1)} km de ${(totalWayLength / 1000).toFixed(1)} km de vías: la carretera está fragmentada en OSM.`);
   }
   for (const gap of chain.bridgedGapsM) warnings.push(`Unión por proximidad sin nodo compartido: ${gap.toFixed(1)} m.`);
@@ -171,7 +210,22 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
     warnings.push(`Conector sin ref de ${connector.lengthM.toFixed(0)} m (vías ${connector.wayIds.join(",")}) a ${(connector.fromChainEndM / 1000).toFixed(1)} km del origen.`);
   }
 
-  const resampled = resampleByDistance(measured, params.stepM);
+  let resampled = resampleByDistance(measured, params.stepM);
+  // Recorte opcional a la zona con PK por hitos; `offsetM` guarda la distancia original del inicio.
+  let offsetM = 0;
+  let trimmed = false;
+  if (params.maxPkExtrapolationKm !== undefined && calibration.method === "osm-milestones" && calibration.anchors.length >= 2) {
+    const anchorDistances = calibration.anchors.map((anchor) => anchor.distanceM);
+    const from = Math.min(...anchorDistances) - params.maxPkExtrapolationKm * 1000;
+    const to = Math.max(...anchorDistances) + params.maxPkExtrapolationKm * 1000;
+    const kept = resampled.filter((point) => point.distanceM >= from && point.distanceM <= to);
+    if (kept.length >= 2 && kept.length < resampled.length) {
+      warnings.push(`Recortado a la zona con PK oficial: se descartan ${((resampled.length - kept.length) * params.stepM / 1000).toFixed(1)} km extrapolados.`);
+      offsetM = kept[0].distanceM;
+      trimmed = true;
+      resampled = kept.map((point) => ({ ...point, distanceM: point.distanceM - offsetM }));
+    }
+  }
   const raw = resampled.map((point) => elevationOrUndefined(input.elevation.sample(point)));
   const structured = correctStructures(
     resampled.map((point, index) => ({
@@ -199,7 +253,7 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   for (const span of structured.spans) for (let k = span.startIndex; k <= span.endIndex; k += 1) inStructure.set(k, span);
 
   const samples: RoadProfileSample[] = resampled.map((point, index) => {
-    const pk = pkAtDistance(calibration, point.distanceM);
+    const pk = pkAtDistance(calibration, point.distanceM + offsetM);
     const flags: ProfileFlag[] = [];
     const span = inStructure.get(index);
     if (span?.resolved) flags.push("ELEVATION_STRUCTURE_INTERPOLATED");
@@ -263,7 +317,7 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
         source: input.milestones?.length ? "IGN IGR-RT markerpost (CC BY 4.0) + OSM" : "OSM",
       },
     },
-    lengthM: round(chain.lengthM, 1),
+    lengthM: round(trimmed ? resampled[resampled.length - 1].distanceM : chain.lengthM, 1),
     pkStartKm: samples[0]?.pkKm ?? 0,
     pkEndKm: last?.pkKm ?? 0,
     coverage: {

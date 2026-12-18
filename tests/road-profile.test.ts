@@ -35,6 +35,9 @@ import {
   toRoutePointSegments,
   toUtm,
   type OverpassResponse,
+  pointToSegmentM,
+  reverseChain,
+  tagWaysAlongReference,
 } from "../lib/route/profile/index.ts";
 import { BRIDGE_X, E0, N0, TUNNEL_X, buildSyntheticAsciiGrid, buildSyntheticOverpass, terrain } from "./helpers/synthetic-road.ts";
 
@@ -394,4 +397,51 @@ test("official milestones for the opposite carriageway do not calibrate the requ
   assert.ok(Math.abs(increasing.pkStartKm - 1100) < 0.05);
   const decreasing = buildRoadProfile({ osm: osmFree, elevation, milestones: official, params: { refs, direction: "decreasing", startNear: increasing.samples.at(-1) } });
   assert.equal(decreasing.sources.pk.method, "distance-offset");
+});
+
+test("tagWaysAlongReference etiqueta solo las vías que siguen la geometría oficial", () => {
+  const way = (id: number, highway: string, coords: Array<[number, number]>, ref?: string) => ({
+    type: "way" as const,
+    id,
+    nodes: coords.map((_, i) => id * 100 + i),
+    geometry: coords.map(([lat, lon]) => ({ lat, lon })),
+    tags: { highway, ...(ref ? { ref } : {}) },
+  });
+  const osm = {
+    elements: [
+      way(1, "trunk", [[40, -3], [40, -2.99]]),
+      way(2, "trunk", [[40.0001, -2.99], [40.0001, -2.98]], "CL-1"),
+      way(3, "primary", [[40.01, -3], [40.01, -2.99]]),
+      way(4, "trunk_link", [[40, -2.98], [40, -2.975]]),
+    ],
+  };
+  const reference = [[{ latitude: 40, longitude: -3 }, { latitude: 40, longitude: -2.97 }]];
+  const result = tagWaysAlongReference(osm, reference, "N-999");
+  const refs = result.osm.elements.map((element) => element.tags?.ref);
+  assert.deepEqual(refs, ["N-999", "CL-1;N-999", undefined, undefined]);
+  assert.equal(result.matchedWays, 2);
+  assert.ok(Math.abs(result.referenceLengthM - 2560) < 20);
+  assert.ok(Math.abs(pointToSegmentM({ latitude: 40.0001, longitude: -2.985 }, reference[0][0], reference[0][1]) - 11.05) < 0.1);
+});
+
+test("reverseChain invierte vértices y desplaza los atributos de tramo", () => {
+  const chain = {
+    startNode: 1,
+    endNode: 3,
+    wayIds: [10, 20],
+    lengthM: 200,
+    bridgedGapsM: [],
+    vertices: [
+      { latitude: 40, longitude: -3, attributes: { wayId: 10 } },
+      { latitude: 40, longitude: -2.999, attributes: { wayId: 20, bridge: true } },
+      { latitude: 40, longitude: -2.998, attributes: { wayId: 20, bridge: true } },
+    ],
+  };
+  const reversed = reverseChain(chain);
+  assert.equal(reversed.startNode, 3);
+  assert.equal(reversed.endNode, 1);
+  assert.deepEqual(reversed.wayIds, [20, 10]);
+  assert.deepEqual(reversed.vertices.map((v) => v.longitude), [-2.998, -2.999, -3]);
+  // El tramo que empieza en el primer vértice invertido es el puente (vía 20); el siguiente, la vía 10.
+  assert.deepEqual(reversed.vertices.map((v) => v.attributes?.wayId), [20, 10, 10]);
 });

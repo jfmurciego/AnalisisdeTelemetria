@@ -10,6 +10,9 @@ intersecta el área (estadísticas Parquet) desde el bucket público de AWS.
   pip install pyarrow shapely
   python3 scripts/overture/extract_roads.py --release 2026-12-16.0 \
       --bbox -9.5,35.9,3.4,43.9 --out data/exports/overture/es-motorways.overpass.json
+  # Carreteras nacionales (N-) de cualquier clase principal:
+  python3 scripts/overture/extract_roads.py --release 2026-12-16.0 --bbox=-9.5,35.9,3.4,43.9 \
+      --classes motorway,trunk,primary,secondary --ref-pattern '^N-' --out data/exports/overture/es-national.overpass.json
 
 Limitaciones frente a Overpass: Overture no publica los hitos kilométricos (`highway=milestone`),
 de modo que el PK se calibra con `--pk-anchor` en el CLI de perfiles o queda como progresiva.
@@ -17,6 +20,7 @@ de modo que el PK se calibra con `--pk-anchor` en el CLI de perfiles o queda com
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -151,9 +155,11 @@ def main():
     parser.add_argument("--classes", default="motorway,trunk")
     parser.add_argument("--out", required=True)
     parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--ref-pattern", help="regex: solo segmentos con alguna ruta cuyo ref case (p. ej. '^N-')")
     args = parser.parse_args()
     bbox = [float(v) for v in args.bbox.split(",")]
     classes = args.classes.split(",")
+    ref_pattern = re.compile(args.ref_pattern) if args.ref_pattern else None
     s3 = filesystem()
     base = f"{BUCKET}/release/{args.release}/theme=transportation/type=segment/"
     files = [info.path for info in s3.get_file_info(fs.FileSelector(base)) if info.path.endswith(".parquet")]
@@ -165,6 +171,8 @@ def main():
     rows = []
     with ThreadPoolExecutor(args.threads) as pool:
         for index, chunk in enumerate(pool.map(lambda job: read_rows(s3, job[0], job[1], classes, bbox), jobs)):
+            if ref_pattern:
+                chunk = [row for row in chunk if any(ref_pattern.search(route.get("ref") or "") for route in row.get("routes") or [])]
             rows.extend(chunk)
             if (index + 1) % 50 == 0:
                 print(f"  {index + 1}/{len(jobs)} row groups, {len(rows)} segmentos ({time.time() - started:.0f} s)", file=sys.stderr)
