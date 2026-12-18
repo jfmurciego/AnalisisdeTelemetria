@@ -131,9 +131,8 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   if (ways.length === 0) throw new Error(`No hay vías OSM con ref ${params.refs.join("/")}.`);
   // Hitos de la calzada del sentido pedido (o de ambas, o sin sentido conocido).
   const wanted = params.direction === "increasing" ? "forward" : "backward";
-  const milestones = [...extractMilestones(input.osm, params.refs), ...(input.milestones ?? [])].filter(
-    (milestone) => !milestone.carriageway || milestone.carriageway === "both" || milestone.carriageway === wanted,
-  );
+  const allMilestones = [...extractMilestones(input.osm, params.refs), ...(input.milestones ?? [])];
+  const milestones = allMilestones.filter((milestone) => !milestone.carriageway || milestone.carriageway === "both" || milestone.carriageway === wanted);
   const connected = connectChains(
     assembleChains(ways, params.chain),
     extractNetworkWays(input.osm),
@@ -215,7 +214,10 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   let offsetM = 0;
   let trimmed = false;
   if (params.maxPkExtrapolationKm !== undefined && calibration.method === "osm-milestones" && calibration.anchors.length >= 2) {
-    const anchorDistances = calibration.anchors.map((anchor) => anchor.distanceM);
+    // La zona "en carretera" la confirman también los hitos de la otra calzada (a pocos metros): en
+    // tramos donde una calzada no tiene hitos propios la extrapolación sigue siendo la carretera.
+    const confirming = calibratePk(measured, allMilestones, { maxOffsetM: params.maxMilestoneOffsetM, trend: params.direction });
+    const anchorDistances = [...calibration.anchors, ...(confirming.method === "osm-milestones" ? confirming.anchors : [])].map((anchor) => anchor.distanceM);
     const from = Math.min(...anchorDistances) - params.maxPkExtrapolationKm * 1000;
     const to = Math.max(...anchorDistances) + params.maxPkExtrapolationKm * 1000;
     const kept = resampled.filter((point) => point.distanceM >= from && point.distanceM <= to);
