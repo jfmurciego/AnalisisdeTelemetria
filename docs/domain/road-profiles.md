@@ -24,6 +24,24 @@ columna oeste y la fila sur de cada recorte, por lo que las teselas se piden con
 `scripts/dem/fetch-idee-corridor.ts` descarga el corredor de una carretera a un directorio reutilizable
 (Node necesita `NODE_USE_ENV_PROXY=1` detrás de un proxy).
 
+### PK oficiales: IGN IGR-RT
+
+Los puntos kilométricos oficiales salen de la Información Geográfica de Referencia de Redes de Transporte
+del IGN, servida por OGC API – Features (`api-features.idee.es`, colección `markerpost`, CC BY 4.0). Cada
+hito trae el vial (`localid_vial`, p. ej. `VIAL_LI600000000081` = A-6), el PK entero (`numero`) y la calzada
+(`sentidopk`: `inDirection` = calzada de PK creciente, `inOppositeDirection`, `bothDirections`).
+`scripts/ign/fetch-markerposts.ts` identifica los viales pegados a la carretera (muestreo cada 15 km, hitos a
+< 80 m) y descarga todos sus hitos paginando. En el perfil de cada sentido solo se usan los hitos de su
+calzada (o de ambas). La calibración es la misma que con OSM (mayor subsecuencia coherente); los hitos de
+viales secundarios que no encajan se rechazan y se cuentan en `sources.pk.rejected`.
+
+Resultado (2026-12-18): las 27 vías tienen PK oficial en ambos sentidos, con entre 79 y 584 anclas por
+perfil. Por ejemplo, la A-6 va del PK 6,0 (Moncloa) al 593,2 (Arteixo).
+
+Las carreteras discontinuas (`sections: true` en el catálogo: A-8, A-11 y A-40) generan, además de la
+calzada principal, un perfil por cada sección de ≥ 10 km que no se solape con lo ya cubierto, con nombre
+`<id>-<sentido>-pk<inicio>-<fin>`.
+
 ### Fuentes alternativas (sin Overpass ni IGN)
 
 | Dato | Fuente | Herramienta | Licencia |

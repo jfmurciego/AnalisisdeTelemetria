@@ -18,6 +18,8 @@ import {
   haversineM,
   measurePolyline,
   movingAverageByDistance,
+  ignMarkerPostsToMilestones,
+  buildMarkerPostUrl,
   repairImplausibleGrades,
   connectChains,
   parseAsciiGrid,
@@ -357,4 +359,39 @@ test("chains separated by an unreferenced merge are connected through the road n
   assert.equal(connected[0].connectors.length, 1);
   assert.ok(Math.abs(connected[0].connectors[0].lengthM - 853) < 5);
   assert.ok(Math.abs(connected[0].lengthM - 3 * 853) < 15);
+});
+
+test("IGN IGR-RT marker posts become carriageway-aware milestones; railway posts are dropped", () => {
+  const post = (vial: string, numero: number | null, sentido: string, lon: number, lat: number) => ({
+    type: "Feature" as const,
+    properties: { localid_vial: vial, numero, sentidopk: `https://inspire.ec.europa.eu/codelist/LinkDirectionValue/${sentido}`, id_pk: numero ?? 0 },
+    geometry: { type: "Point" as const, coordinates: [lon, lat, 700] },
+  });
+  const milestones = ignMarkerPostsToMilestones({
+    type: "FeatureCollection",
+    features: [
+      post("VIAL_LI600000000081", 26, "inDirection", -3.8996, 40.5559),
+      post("VIAL_LI600000000081", 26, "inOppositeDirection", -3.8998, 40.5558),
+      post("VIAL_LI613000000156", 21, "bothDirections", -3.9189, 40.598),
+      post("FFCC_LI11000000002", 24, "bothDirections", -3.897, 40.5523),
+      post("VIAL_LI600000000081", null, "inDirection", -3.9, 40.56),
+    ],
+  });
+  assert.deepEqual(milestones.map((m) => [m.pkKm, m.carriageway]), [[26, "forward"], [26, "backward"], [21, "both"]]);
+  assert.ok(milestones.every((m) => m.source === "ign-igr-rt"));
+  assert.equal(
+    buildMarkerPostUrl({ vialId: "VIAL_LI600000000081", offset: 1000 }),
+    "https://api-features.idee.es/collections/markerpost/items?f=json&limit=1000&offset=1000&localid_vial=VIAL_LI600000000081",
+  );
+});
+
+test("official milestones for the opposite carriageway do not calibrate the requested direction", async () => {
+  const { osm, elevation } = await loadFixtures();
+  // Hitos "oficiales" solo para la calzada creciente con PK desplazado +1000 km.
+  const official = extractMilestones(osm, refs).map((m) => ({ ...m, pkKm: m.pkKm + 1000, carriageway: "forward" as const, nodeId: m.nodeId + 1e6 }));
+  const osmFree = { ...osm, elements: osm.elements.filter((e) => e.type !== "node") };
+  const increasing = buildRoadProfile({ osm: osmFree, elevation, milestones: official, params: { refs, direction: "increasing" } });
+  assert.ok(Math.abs(increasing.pkStartKm - 1100) < 0.05);
+  const decreasing = buildRoadProfile({ osm: osmFree, elevation, milestones: official, params: { refs, direction: "decreasing", startNear: increasing.samples.at(-1) } });
+  assert.equal(decreasing.sources.pk.method, "distance-offset");
 });

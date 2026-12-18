@@ -7,3 +7,4 @@ export * from "./smoothing.ts";
 export * from "./importer.ts";
 export * from "./sources.ts";
 export * from "./catalog.ts";
+export * from "./ign.ts";

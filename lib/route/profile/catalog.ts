@@ -9,6 +9,8 @@ export interface RoadCatalogEntry {
   refs: string[];
   /** Si falta, el sentido "increasing" es el de la cadena más larga (PK provisional). */
   origin?: { latitude: number; longitude: number };
+  /** Carretera discontinua: además de la calzada principal, se perfilan las secciones ≥ 10 km. */
+  sections?: boolean;
   /** Conector máximo entre tramos (m) si la vía está muy fragmentada en OSM. */
   maxConnectorM?: number;
   /** PK aproximado del inicio de la calzada en `origin` (km). */
@@ -33,7 +35,7 @@ const auto = (ref: string, label: string, refs = [ref]): RoadCatalogEntry => ({ 
 export const SPANISH_MAIN_MOTORWAYS: RoadCatalogEntry[] = [
   auto("A-7", "Autovía del Mediterráneo (Málaga – Alicante)"),
   auto("AP-7", "Autopista del Mediterráneo (La Jonquera – Valencia)"),
-  { ...auto("A-8", "Autovía del Cantábrico"), maxConnectorM: 15_000 },
+  { ...auto("A-8", "Autovía del Cantábrico", ["A-8", "AP-8"]), maxConnectorM: 15_000, sections: true },
   auto("A-23", "Autovía Mudéjar (Sagunto – Huesca)"),
   auto("A-31", "Autovía de Alicante (La Roda – Alicante)"),
   auto("A-52", "Autovía de las Rías Baixas"),
@@ -50,6 +52,6 @@ export const SPANISH_MAIN_MOTORWAYS: RoadCatalogEntry[] = [
   auto("AP-68", "Autopista Vasco-Aragonesa"),
   auto("AP-9", "Autopista del Atlántico"),
   auto("A-22", "Autovía Lleida – Huesca"),
-  auto("A-11", "Autovía del Duero"),
-  auto("A-40", "Autovía de Castilla-La Mancha"),
+  { ...auto("A-11", "Autovía del Duero"), sections: true },
+  { ...auto("A-40", "Autovía de Castilla-La Mancha"), sections: true },
 ];

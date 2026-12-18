@@ -20,6 +20,8 @@ import {
   optimizerPointsToCsv,
   parseAsciiGrid,
   parseCoverageJson,
+  ignMarkerPostsToMilestones,
+  type Milestone,
   profileToCsv,
   SPANISH_MAIN_MOTORWAYS,
   SPANISH_RADIAL_MOTORWAYS,
@@ -40,6 +42,7 @@ const { values } = parseArgs({
     out: { type: "string", default: "data/exports/roads" },
     only: { type: "string", multiple: true },
     catalog: { type: "string", default: "radial" },
+    "pk-root": { type: "string" },
     step: { type: "string", default: "25" },
   },
 });
@@ -91,6 +94,16 @@ function summary(profile: RoadProfile) {
   };
 }
 
+async function writeProfile(prefix: string, profile: RoadProfile) {
+  await writeFile(`${prefix}.profile.json`, `${JSON.stringify(profile)}\n`);
+  await writeFile(`${prefix}.profile.csv`, profileToCsv(profile));
+  const segments = toOptimizerSegments(profile);
+  for (const [index, segment] of segments.entries()) {
+    const suffix = segments.length === 1 ? "" : `.part${index + 1}-pk${segment.startPkKm.toFixed(1)}`;
+    await writeFile(`${prefix}${suffix}.optimizer.csv`, optimizerPointsToCsv(segment.points));
+  }
+}
+
 const osm = JSON.parse(await readFile(values.osm, "utf8")) as OverpassResponse;
 await mkdir(values.out as string, { recursive: true });
 const report: Record<string, unknown> = {};
@@ -103,13 +116,20 @@ for (const road of catalog) {
   if (values.only && !values.only.includes(road.id)) continue;
   const primary = await loadDem(join(values["dem-root"] as string, road.id));
   // Respaldo explícito: solo se consulta donde el MDT principal no tiene dato (costuras, conectores).
-  const elevation = values["fallback-dem-root"]
-    ? mosaicSource([primary, await loadDem(join(values["fallback-dem-root"], road.id), values["fallback-dem-label"] as string)], `${primary.id} + respaldo`)
-    : primary;
+  const fallback = values["fallback-dem-root"]
+    ? await loadDem(join(values["fallback-dem-root"], road.id), values["fallback-dem-label"] as string).catch(() => undefined)
+    : undefined;
+  const elevation = fallback ? mosaicSource([primary, fallback], `${primary.id} + respaldo`) : primary;
+  let milestones: Milestone[] = [];
+  if (values["pk-root"]) {
+    const path = join(values["pk-root"], `${road.id}.geojson`);
+    milestones = await readFile(path, "utf8").then((text) => ignMarkerPostsToMilestones(JSON.parse(text)), () => []);
+    if (milestones.length === 0) console.error(`${road.label}: sin PK oficiales en ${path}`);
+  }
   const base = { refs: road.refs, stepM: Number(values.step), ...(road.maxConnectorM ? { maxConnectorM: road.maxConnectorM } : {}) };
   let increasing: RoadProfile;
   try {
-    increasing = buildRoadProfile({ osm, elevation, params: { ...base, direction: "increasing", startNear: road.origin, fallbackStartPkKm: road.originPkKm ?? 0 } });
+    increasing = buildRoadProfile({ osm, elevation, milestones, params: { ...base, direction: "increasing", startNear: road.origin, fallbackStartPkKm: road.originPkKm ?? 0 } });
   } catch (error) {
     console.error(`${road.label}: omitida (${error instanceof Error ? error.message : error})`);
     continue;
@@ -118,19 +138,33 @@ for (const road of catalog) {
   const decreasing = buildRoadProfile({
     osm,
     elevation,
+    milestones,
     params: { ...base, direction: "decreasing", startNear: end, fallbackStartPkKm: increasing.pkEndKm },
   });
-  for (const profile of [increasing, decreasing]) {
-    const prefix = join(values.out as string, `${road.id}-${profile.params.direction}`);
-    await writeFile(`${prefix}.profile.json`, `${JSON.stringify(profile)}\n`);
-    await writeFile(`${prefix}.profile.csv`, profileToCsv(profile));
-    const segments = toOptimizerSegments(profile);
-    for (const [index, segment] of segments.entries()) {
-      const suffix = segments.length === 1 ? "" : `.part${index + 1}-pk${segment.startPkKm.toFixed(1)}`;
-      await writeFile(`${prefix}${suffix}.optimizer.csv`, optimizerPointsToCsv(segment.points));
+  for (const profile of [increasing, decreasing]) await writeProfile(join(values.out as string, `${road.id}-${profile.params.direction}`), profile);
+  const sections: Array<ReturnType<typeof summary> & { file: string }> = [];
+  if (road.sections) {
+    for (const direction of ["increasing", "decreasing"] as const) {
+      const covered: Array<[number, number]> = [direction === "increasing" ? [increasing.pkStartKm, increasing.pkEndKm] : [decreasing.pkEndKm, decreasing.pkStartKm]];
+      for (let rank = 1; rank < 30; rank += 1) {
+        let section: RoadProfile;
+        try {
+          section = buildRoadProfile({ osm, elevation, milestones, params: { ...base, direction, chainRank: rank } });
+        } catch {
+          break;
+        }
+        if (section.lengthM < 10_000 || section.sources.pk.method !== "osm-milestones") continue;
+        const range: [number, number] = [Math.min(section.pkStartKm, section.pkEndKm), Math.max(section.pkStartKm, section.pkEndKm)];
+        const overlap = covered.some(([a, b]) => Math.min(b, range[1]) - Math.max(a, range[0]) > 0.3 * (range[1] - range[0]));
+        if (overlap) continue;
+        covered.push(range);
+        const file = `${road.id}-${direction}-pk${Math.round(range[0])}-${Math.round(range[1])}`;
+        await writeProfile(join(values.out as string, file), section);
+        sections.push({ ...summary(section), file });
+      }
     }
   }
-  report[road.id] = { label: road.label, refs: road.refs, increasing: summary(increasing), decreasing: summary(decreasing) };
+  report[road.id] = { label: road.label, refs: road.refs, increasing: summary(increasing), decreasing: summary(decreasing), ...(sections.length ? { sections } : {}) };
   const s = report[road.id] as { increasing: ReturnType<typeof summary>; decreasing: ReturnType<typeof summary> };
   console.error(`${road.label}: ${s.increasing.lengthKm} km / ${s.decreasing.lengthKm} km, cota ${s.increasing.minElevationM}–${s.increasing.maxElevationM} m`);
 }

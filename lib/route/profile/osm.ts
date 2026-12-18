@@ -351,6 +351,12 @@ export interface Milestone extends LatLon {
   nodeId: number;
   pkKm: number;
   ref?: string;
+  /**
+   * Calzada a la que pertenece el hito respecto al sentido de PK: `forward` (PK creciente),
+   * `backward` (PK decreciente) o `both`. Ausente = desconocido (OSM).
+   */
+  carriageway?: "forward" | "backward" | "both";
+  source?: "osm" | "ign-igr-rt";
 }
 
 /** Interpreta `distance`/`pk`: "123", "123.4", "123,4", "123+500", "123 km". Devuelve km. */

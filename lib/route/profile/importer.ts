@@ -2,7 +2,7 @@ import type { RoutePoint } from "../../domain/types.ts";
 import { calculateWindowedGrade } from "../gradient.ts";
 import type { ElevationSource } from "./dem.ts";
 import { haversineM } from "./geodesy.ts";
-import { assembleChains, connectChains, extractMilestones, extractRoadWays, type ChainOptions, type OverpassResponse, type OverpassWay, type RoadChain } from "./osm.ts";
+import { assembleChains, connectChains, extractMilestones, extractRoadWays, type ChainOptions, type OverpassResponse, type Milestone, type OverpassWay, type RoadChain } from "./osm.ts";
 import { calibratePk, pkAtDistance, type PkCalibration, type PkTrend } from "./pk.ts";
 import { dedupeVertices, measurePolyline, resampleByDistance } from "./polyline.ts";
 import { correctStructures, movingAverageByDistance, repairImplausibleGrades, type GradeRepairSpan, type StructureSpan } from "./smoothing.ts";
@@ -58,6 +58,11 @@ export interface RoadProfileParams {
    * de este punto que de su final (p. ej. Madrid para la A-6 creciente).
    */
   startNear?: { latitude: number; longitude: number };
+  /**
+   * Para carreteras discontinuas: índice (por longitud) de la cadena a perfilar entre las que van
+   * en el sentido pedido. 0 = la más larga.
+   */
+  chainRank?: number;
   /** PK del origen de la cadena si no hay hitos (p. ej. datos de Overture). */
   fallbackStartPkKm?: number;
   highways?: string[];
@@ -71,7 +76,7 @@ export interface RoadProfile {
   sources: {
     geometry: { provider: "OpenStreetMap"; license: "ODbL-1.0"; attribution: string; snapshot?: string; wayIds: number[] };
     elevation: { id: string; description: string };
-    pk: { method: PkCalibration["method"]; anchors: number; rejected: number };
+    pk: { method: PkCalibration["method"]; anchors: number; rejected: number; source?: string };
   };
   lengthM: number;
   pkStartKm: number;
@@ -104,6 +109,8 @@ function extractNetworkWays(osm: OverpassResponse): OverpassWay[] {
 
 export interface BuildRoadProfileInput {
   osm: OverpassResponse;
+  /** Hitos adicionales (p. ej. PK oficiales IGR-RT del IGN). Se combinan con los de OSM. */
+  milestones?: Milestone[];
   elevation: ElevationSource;
   params: Pick<RoadProfileParams, "refs" | "direction"> & Partial<RoadProfileParams>;
 }
@@ -117,7 +124,11 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
   const warnings: string[] = [];
   const ways = extractRoadWays(input.osm, { refs: params.refs, highways: params.highways });
   if (ways.length === 0) throw new Error(`No hay vías OSM con ref ${params.refs.join("/")}.`);
-  const milestones = extractMilestones(input.osm, params.refs);
+  // Hitos de la calzada del sentido pedido (o de ambas, o sin sentido conocido).
+  const wanted = params.direction === "increasing" ? "forward" : "backward";
+  const milestones = [...extractMilestones(input.osm, params.refs), ...(input.milestones ?? [])].filter(
+    (milestone) => !milestone.carriageway || milestone.carriageway === "both" || milestone.carriageway === wanted,
+  );
   const chains = connectChains(
     assembleChains(ways, params.chain),
     extractNetworkWays(input.osm),
@@ -130,7 +141,8 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
     return { chain, measured, calibration };
   });
   const matching = evaluated.filter((entry) => entry.calibration.method === "osm-milestones" && entry.calibration.anchors.length >= 2 && entry.calibration.trend === params.direction);
-  let selected: (typeof evaluated)[number] | undefined = matching[0];
+  let selected: (typeof evaluated)[number] | undefined = matching[params.chainRank ?? 0];
+  if (params.chainRank && !selected) throw new Error(`No hay sección ${params.chainRank + 1} en sentido ${params.direction}.`);
   if (!selected && params.startNear) {
     const near = params.startNear;
     selected = evaluated.find(({ chain: candidate }) => {
@@ -244,7 +256,12 @@ export function buildRoadProfile(input: BuildRoadProfileInput): RoadProfile {
         wayIds: [...new Set(chain.wayIds)],
       },
       elevation: { id: input.elevation.id, description: input.elevation.description },
-      pk: { method: calibration.method, anchors: calibration.method === "osm-milestones" ? calibration.anchors.length : 0, rejected: calibration.rejected.length },
+      pk: {
+        method: calibration.method,
+        anchors: calibration.method === "osm-milestones" ? calibration.anchors.length : 0,
+        rejected: calibration.rejected.length,
+        source: input.milestones?.length ? "IGN IGR-RT markerpost (CC BY 4.0) + OSM" : "OSM",
+      },
     },
     lengthM: round(chain.lengthM, 1),
     pkStartKm: samples[0]?.pkKm ?? 0,
