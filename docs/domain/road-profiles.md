@@ -65,7 +65,11 @@ las N- no la tienen: su trazado llega incompleto. Para reconstruirlo se usan los
    (`tagWaysAlongReference`). Conserva además la red cercana sin `ref` para que los conectores crucen
    travesías y glorietas.
 
-Así OSM aporta sentidos, puentes, túneles y límites, y el IGN decide qué vías son la carretera. La
+Así OSM aporta sentidos, puentes, túneles y límites, y el IGN decide qué vías son la carretera. Las
+nacionales se generan con `--max-pk-extrapolation 2`: el perfil se recorta a 2 km más allá de los
+hitos que confirman la carretera (de cualquier calzada). En calzada única la cadena de un sentido se
+ofrece invertida para el otro, y ninguna cadena se une a otra que repite sus vías (media vuelta en una
+glorieta). La
 descarga del MDT por corredor acepta `--cache-dir` para no repetir las teselas compartidas entre vías.
 
 ### Fuentes alternativas (sin Overpass ni IGN)

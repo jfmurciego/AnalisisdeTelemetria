@@ -31,9 +31,11 @@ MDT05 del IGN y a Overpass, los perfiles se regeneran con esas fuentes y se comp
 
 ## Addendum 2026-12-18 (2): el IGN decide qué es la carretera
 
-- El PK de todas las vías sale de los hitos IGR-RT del IGN; un perfil se recorta a 2 km más allá del
-  primer y último hito que lo calibran, porque fuera de ese rango la cadena suele haber salido de la
-  carretera por un conector.
+- El PK de todas las vías sale de los hitos IGR-RT del IGN. En las nacionales (trazado reconstruido)
+  el perfil se recorta a 2 km más allá del primer y último hito de cualquiera de las calzadas
+  (`--max-pk-extrapolation 2`), porque fuera de ese rango la cadena suele haber salido de la carretera
+  por un conector. En autovías no se recorta: la extrapolación cubre tramos sin hitos (rondas,
+  accesos urbanos) y queda marcada con `PK_EXTRAPOLATED`.
 - Las carreteras cuyo `ref` no llega a Overture (casi todas las N-) se reconstruyen con datos del IGN:
   camino más corto en la red OSM entre hitos consecutivos y vías pegadas a la geometría `roadlink`.
   OSM sigue aportando sentidos, puentes, túneles y límites.
