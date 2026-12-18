@@ -1,29 +1,31 @@
-# Mapa de velocidad óptima
+# Consigna de crucero por tramo
 
-Página estática (Leaflet, sin teselas) con la consigna recomendada por tramo de 200 m en 27 autovías y autopistas (radiales A-1 a A-6 y otras 21), ambos sentidos, y la curva sweet spot consumo–tiempo–precio por vía. Las vías importadas en trozos (`.partN-pk<PK>`) se recolocan sobre la distancia del perfil y el hueco entre trozos no se dibuja.
+Página estática (Leaflet, sin teselas) para decidir qué velocidad marcar en el control de crucero en 27 autovías y autopistas, en ambos sentidos.
+
+- **Subtramo**: vía, sentido y dos puntos (municipios junto a la vía o clic en el mapa).
+- **Velocidad**: deslizador 80–150 km/h; consumo, tiempo, coste, sweet spot y efecto de cada km/h se recalculan al momento en el navegador (`engine.js`).
+- **Consignas por tramo**: el subtramo se divide en bloques de terreno de al menos 1 km; cada bloque desplaza la velocidad elegida lo que se mueve su sweet spot respecto al llano (−10…+15 km/h; diferencias de 1 km/h se ignoran). Cada bloque se puede ajustar a mano con − y +.
+- **Límites**: no restringen la consigna. Solo hay un aviso discreto y desactivable cuando la consigna supera el límite del bloque.
+
+## Motor (`engine.js`, v0.2.0)
+
+Port en JavaScript del modelo de `lib/model/vehicle-physics.ts` y de la programación dinámica de `lib/optimizer/speed-profile.ts`. `tests/speed-map-engine.test.ts` comprueba que da los mismos números que el código TypeScript.
+
+- Energía neta por tramo de 200 m: rodadura, pendiente, aerodinámica, energía cinética, Willans cuadrático y crédito de regeneración.
+- Sweet spot: `argmin_v precio · E_neta(v) + VdT · t(v) / 3600` a velocidad fija.
+
+Hallazgo: sin límites, repartir la velocidad por pendiente a igualdad de tiempo apenas ahorra (0,1–0,4 % en la A-6 Collado Villalba–La Bañeza). La variable que pesa es la velocidad media; la pendiente solo mueve el óptimo 2–5 km/h, salvo en bajadas de más del ~3,5 %, donde compensa dejar correr.
+
+## Perfil "Tu Kia" (ajustado)
+
+Ajuste por mínimos cuadrados ponderados por km de la curva consumo–velocidad (bins de 5 km/h, 90–150 km/h) de dos pasadas privadas de Car Scanner (424 km en ventanas estables). Las pasadas no traen posición GPS continua, así que no hay pendiente: el ajuste supone que se compensa en recorridos largos. Parámetros: m 1.600 kg, CdA 0,57 m², Crr 0,009, η 0,30, P_base 3,9 kW (en el tope de la búsqueda), k₂ 3·10⁻⁶. RMSE 0,36 L/100 km. Los CSV no entran en Git.
 
 ## Generar los datos
 
-Los datos derivados de perfiles reales de carretera no se versionan (AGENTS.md, regla 1). Se generan a partir de la salida de `scripts/import-road-profile.ts`:
-
 ```bash
-node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> tools/speed-map/data
+node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> tools/speed-map/data --places municipios.json
 ```
 
-Cada `<ruta>.json` (contrato `MapRouteLayer`, `lib/optimizer/speed-map.ts`, v0.1.0) contiene geometría por tramo, pendiente, límite y, para cada vehículo del catálogo, el plan óptimo para VdT ∈ {0, 10, 15, 20, 30, 60} €/h, el barrido de consigna fija 80–120 km/h y los avisos de voz. `data/provincias.json` es un contorno provincial simplificado (click_that_hood) usado solo como fondo.
+Escribe por vía y sentido la geometría por tramo de 200 m, pendiente, límite y municipios cercanos (≤ 5 km), más `index.json`. `municipios.json` es `[[nombre, lat, lon], ...]` (centroides de `es-atlas`, IGN). Las vías importadas en trozos (`.partN-pk<PK>`) se recolocan sobre la distancia del perfil y el hueco no se dibuja. `--plans` añade los planes precalculados de la versión anterior. Los datos derivados no se versionan.
 
-## Prioridades
-
-| Prioridad | VdT | Qué minimiza |
-|---|---|---|
-| Consumo | 0 €/h | energía neta |
-| Coste € | 10–30 €/h (elegible) | € combustible + € tiempo |
-| Tiempo | 60 €/h | casi siempre el límite |
-
-Banda de consigna `cruiseBand(120, 15)` = 105–120 km/h, capada por el límite de cada tramo. Precios de referencia de `REFERENCE_ENERGY_PRICES`.
-
-## Sweet spot
-
-`coste_€(v) = precio · E_neta(v) + VdT · t(v) / 3600` sobre el viaje completo a consigna fija v; el mínimo es el sweet spot. Los planes optimizados se dibujan en el mismo plano consumo–tiempo y quedan por debajo de la curva de consigna fija.
-
-Resultados orientativos: perfiles de vehículo `assumed`; nunca superan el límite legal ni sustituyen a la señalización.
+Resultados orientativos: perfiles de vehículo supuestos o ajustados sin pendiente. La responsabilidad de la velocidad es del conductor.

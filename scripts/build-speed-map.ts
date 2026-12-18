@@ -2,7 +2,10 @@
  * Genera los datos del mapa de velocidad óptima (una ruta y sentido por fichero).
  *
  * Uso:
- *   node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> <dir-salida> [a1-increasing ...]
+ *   node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> <dir-salida> [a1-increasing ...] [--places municipios.json] [--plans]
+ * Por defecto solo escribe geometría, pendiente, límite y localidades: el mapa calcula
+ * consumo, tiempo y consignas en el navegador. Con --plans añade los planes precalculados.
+ * `--places`: JSON [[nombre, lat, lon], ...] (p. ej. centroides municipales de es-atlas).
  * Lee <ruta>.optimizer.csv (o sus trozos <ruta>.partN-pk<PK>.optimizer.csv) y
  * <ruta>.profile.csv (salida de import-road-profile) y escribe <dir-salida>/<ruta>.json.
  * Los trozos se recolocan en la distancia del perfil buscando el PK de su nombre;
@@ -13,10 +16,21 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { REFERENCE_ENERGY_PRICES, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { buildSegments, type RoadSegment } from "../lib/optimizer/speed-profile.ts";
-import { buildRouteLayer, type GeoProfilePoint } from "../lib/optimizer/speed-map.ts";
+import { buildRouteLayer, snapPlaces, type GeoProfilePoint } from "../lib/optimizer/speed-map.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
-const [inDir, outDir, ...only] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const flag = (name: string) => {
+  const i = argv.indexOf(name);
+  if (i < 0) return undefined;
+  const value = argv[i + 1];
+  argv.splice(i, value === undefined || value.startsWith("--") ? 1 : 2);
+  return value ?? "";
+};
+const placesPath = flag("--places");
+const withPlans = argv.includes("--plans");
+const [inDir, outDir, ...only] = argv.filter((a) => a !== "--plans");
+const places: [string, number, number][] = placesPath ? JSON.parse(await readFile(placesPath, "utf8")) : [];
 if (!inDir || !outDir) {
   console.error("Uso: build-speed-map.ts <dir-perfiles> <dir-salida> [rutas...]");
   process.exit(1);
@@ -56,7 +70,7 @@ function distanceAtPk(geo: GeoProfilePoint[], pk: number, fromM: number): number
 }
 
 const routes = only.length ? only : [...new Set(files.map(routeOf))].sort();
-const vehicles = VEHICLE_CATALOG.map((vehicle) => ({ vehicle, price: REFERENCE_ENERGY_PRICES[vehicle.id] ?? 1.55 }));
+const vehicles = withPlans ? VEHICLE_CATALOG.map((vehicle) => ({ vehicle, price: REFERENCE_ENERGY_PRICES[vehicle.id] ?? 1.55 })) : [];
 for (const id of routes) {
   const started = Date.now();
   const [road, direction] = id.split("-");
@@ -71,6 +85,7 @@ for (const id of routes) {
     for (const s of buildSegments(points, 200)) segments.push({ ...s, index: segments.length, startM: s.startM + offset });
   }
   const layer = buildRouteLayer({ routeId: id, label: labels[road] ?? road.toUpperCase(), direction }, segments, geo, vehicles);
+  if (places.length) layer.places = snapPlaces(layer.lat, layer.lon, places);
   await writeFile(join(outDir, `${id}.json`), JSON.stringify(layer));
   console.log(`${id}: ${segments.length} tramos, ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }

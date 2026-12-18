@@ -132,6 +132,8 @@ export interface MapRouteLayer {
   grade: number[];
   limit: [number | null, number][];
   vehicles: MapVehicleLayer[];
+  /** Localidades junto a la vía: [nombre, índice de estación], ordenadas por recorrido. */
+  places?: [string, number][];
   band: { setKph: number; marginKph: number };
   version: string;
 }
@@ -153,6 +155,35 @@ export function segmentIndexAt(segments: { startM: number }[], distanceM: number
     else hi = mid - 1;
   }
   return lo;
+}
+
+/**
+ * Localidades a menos de `radiusM` de la vía (distancia equirectangular al punto
+ * de estación más cercano). Cada nombre aparece una vez, en su estación más cercana.
+ */
+export function snapPlaces(lat: number[], lon: number[], places: [string, number, number][], radiusM = 5000): [string, number][] {
+  const out: [string, number, number][] = [];
+  const minLat = Math.min(...lat) - 0.1;
+  const maxLat = Math.max(...lat) + 0.1;
+  const minLon = Math.min(...lon) - 0.1;
+  const maxLon = Math.max(...lon) + 0.1;
+  for (const [name, plat, plon] of places) {
+    if (plat < minLat || plat > maxLat || plon < minLon || plon > maxLon) continue;
+    const kx = 111_320 * Math.cos((plat * Math.PI) / 180);
+    let best = -1;
+    let bestD = radiusM * radiusM;
+    for (let i = 0; i < lat.length; i += 1) {
+      const dy = (lat[i] - plat) * 110_574;
+      const dx = (lon[i] - plon) * kx;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best >= 0) out.push([name, best, bestD]);
+  }
+  return out.sort((a, b) => a[1] - b[1]).map(([name, index]) => [name, index]);
 }
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
