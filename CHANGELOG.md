@@ -23,6 +23,7 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - `scripts/route-cues.ts`: plan y avisos de una ruta con PK y coordenadas (CSV y GeoJSON), a partir de los perfiles del importador.
 - Informe de las radiales A-1 a A-6 (`docs/analysis/radiales.md`).
 - Ranking nacional (`scripts/national-ranking.ts`) e informe de 27 autovías (`docs/analysis/autovias-espana.md`); `--vehicles` en el análisis masivo.
+- Auditoría de metodología (`docs/analysis/auditoria-metodologia.md`): codo de alta carga en el modelo, tramos adaptativos por rasante (celdas de 100 m), banda amplia, límite legal como capa configurable y avisos detallados.
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
 
 ### Fixed

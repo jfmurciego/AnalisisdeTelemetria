@@ -46,6 +46,9 @@ export interface CueOptions {
   smoothingWindow?: number;
 }
 
+/** Avisos detallados: cambios de 2 km/h, cada 400 m como mínimo, sin suavizado. Para revisar el plan, no para conducir. */
+export const DETAILED_CUE_OPTIONS: CueOptions = { minChangeKph: 2, minSpacingM: 400, minHoldM: 300, ecoMinHoldM: 400, smoothingWindow: 1 };
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
