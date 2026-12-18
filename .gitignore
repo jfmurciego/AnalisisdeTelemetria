@@ -69,3 +69,7 @@ credentials.*
 # Synthetic fixtures are the only CSV data allowed in Git
 !tests/fixtures/
 !tests/fixtures/**/*.csv
+tools/speed-map/data/
+
+# Motor del mapa generado desde lib/ (scripts/build-speed-map-engine.ts)
+tools/speed-map/engine.js
