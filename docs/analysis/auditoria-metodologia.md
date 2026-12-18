@@ -31,16 +31,16 @@ La primera causa es la importante y es una **conclusión física, no un fallo de
 
 ## Resultado en la A-6 Madrid → A Coruña (híbrido genérico, valor del tiempo 18 €/h)
 
-Velocidad media recomendada según pendiente del tramo:
+Velocidad media recomendada (km/h) según pendiente del tramo, en tramos con límite de 120:
 
 | Pendiente | −6 % | −5 % | −4 % | −3 % | −2 % | 0 % | +2 % | +3 % | +4 % | +5 % | +6 % |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Antes (200 m, banda 112–120, lineal) | ≈ 118 | ≈ 118 | ≈ 118 | ≈ 118 | ≈ 118 | ≈ 118 | ≈ 118 | ≈ 117 | ≈ 116 | ≈ 115 | ≈ 114 |
+| Antes (200 m, banda 112–120, sin codo) | 120 | 119 | 118 | 118 | 119 | 120 | 118 | 118 | 117 | 116 | 115 |
 | Ahora, con límite legal (banda 90–120) | 118 | 119 | 118 | 117 | 119 | 119 | 118 | 116 | 112 | 107 | 103 |
 | Ahora, capa física (banda 90–130, sin límite) | 126 | 126 | 124 | 123 | 122 | 121 | 119 | 117 | 115 | 110 | 108 |
 
 - La consigna ya **baja 10–17 km/h en las subidas fuertes** y, en la capa física, **sube 4–6 km/h en las bajadas**.
-- Con límite legal, la A-6 completa: −5,1 % de combustible con +1,9 % de tiempo (antes −3,7 % con el mismo tiempo extra).
+- Con límite legal y valor del tiempo de 18 €/h, la A-6 completa: −5,1 % de combustible con +1,9 % de tiempo. Con la segmentación y la banda anteriores (y el mismo modelo con codo) salía −3,6 % con +1,3 %.
 - En el Guadarrama (km 41–47) el límite es 100 km/h: ahí manda la señal, no el optimizador.
 
 ## Lo que sigue sin resolver
