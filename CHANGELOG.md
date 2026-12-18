@@ -22,6 +22,7 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Análisis masivo (`lib/optimizer/batch.ts`, `scripts/batch-analysis.ts`) e informe sintético `docs/analysis/analisis-sintetico.md`.
 - `scripts/route-cues.ts`: plan y avisos de una ruta con PK y coordenadas (CSV y GeoJSON), a partir de los perfiles del importador.
 - Informe de las radiales A-1 a A-6 (`docs/analysis/radiales.md`).
+- Ranking nacional (`scripts/national-ranking.ts`) e informe de 27 autovías (`docs/analysis/autovias-espana.md`); `--vehicles` en el análisis masivo.
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
 
 ### Fixed

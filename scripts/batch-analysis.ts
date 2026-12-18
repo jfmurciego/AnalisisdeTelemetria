@@ -1,6 +1,6 @@
 /**
  * Uso:
- *   node --experimental-strip-types scripts/batch-analysis.ts [--set 120] [--segment 200] [--title "..."] [--json salida.json] perfil1.csv ...
+ *   node --experimental-strip-types scripts/batch-analysis.ts [--set 120] [--segment 200] [--vehicles id1,id2] [--title "..."] [--json salida.json] perfil1.csv ...
  *   node --experimental-strip-types scripts/batch-analysis.ts --from-json parte1.json parte2.json [--title "..."]
  * Ejecuta el análisis masivo para todos los perfiles y vehículos del catálogo e imprime Markdown.
  * Con --json guarda los resultados para combinarlos después (útil para repartir rutas entre procesos).
@@ -18,6 +18,7 @@ let segmentM = 200;
 let title = "Análisis masivo de consignas";
 let jsonOut: string | undefined;
 let fromJson = false;
+let vehicleIds: string[] | undefined;
 const files: string[] = [];
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === "--set") setKph = Number(args[++i]);
@@ -25,6 +26,7 @@ for (let i = 0; i < args.length; i += 1) {
   else if (args[i] === "--title") title = args[++i];
   else if (args[i] === "--json") jsonOut = args[++i];
   else if (args[i] === "--from-json") fromJson = true;
+  else if (args[i] === "--vehicles") vehicleIds = args[++i].split(",");
   else files.push(args[i]);
 }
 if (files.length === 0) {
@@ -39,7 +41,7 @@ for (const file of files) {
   }
   const segments = buildSegments(parseRouteProfileCsv(await readFile(file, "utf8")).points, segmentM);
   const routeId = basename(file).replace(/\.optimizer\.csv$|\.csv$/, "");
-  for (const vehicle of VEHICLE_CATALOG) {
+  for (const vehicle of VEHICLE_CATALOG.filter((v) => !vehicleIds || vehicleIds.includes(v.id))) {
     results.push(analyzeRouteVehicle(routeId, segments, vehicle, REFERENCE_ENERGY_PRICES[vehicle.id] ?? 1.55, { setKph }));
     console.error(`${routeId} · ${vehicle.id} listo`);
   }
