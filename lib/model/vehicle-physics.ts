@@ -10,7 +10,11 @@
  *   E_comb     = (P_rueda / η_marginal + k₂ · P_rueda² + c · max(P_rueda − P_codo, 0) / η_marginal + P_base) · t
  *   (Willans cuadrático con "codo" de alta carga: por encima de P_codo la caja
  *    reduce, sube el régimen o el híbrido fuerza el térmico y cada kW extra cuesta
- *    (1 + c) veces más. Es la no linealidad que justifica subir más despacio.)
+ *    (1 + c) veces más. Solo esta no linealidad hace que subir más despacio ahorre:
+ *    con k₂ = 0 y sin codo, el término de pendiente no depende de la velocidad y el
+ *    coste de ganar un segundo es el mismo en llano que en subida mientras P_rueda > 0.
+ *    En los perfiles genéricos k₂ y el codo son supuestos; en el Kia no se han
+ *    observado hasta ≈ 40 kW, así que su ajuste es lineal.)
  *   litros     = E_comb / PCI_volumétrico
  *
  * Cuando E_rueda < 0 el vehículo debe frenar; un híbrido recupera una fracción
@@ -48,7 +52,7 @@ export interface VehiclePhysicsParams {
   /**
    * Término cuadrático de Willans k₂ (1/W): pérdidas que crecen con el cuadrado
    * de la potencia (régimen alto, reducciones, motor térmico forzado en híbridos).
-   * 0 = Willans lineal. Hace que subir más despacio ahorre de verdad.
+   * 0 = Willans lineal. Si es > 0, subir más despacio ahorra; con 0 y sin codo, no.
    */
   quadraticLossPerW?: number;
   /** Potencia en rueda a partir de la cual el rendimiento cae (reducción de marcha, régimen alto), W. */
