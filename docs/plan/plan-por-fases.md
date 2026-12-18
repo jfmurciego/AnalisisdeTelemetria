@@ -7,7 +7,7 @@ Cada fase termina con un criterio de salida medible. No se pasa a la siguiente s
 ## Fase 0 · Ordenar lo que hay (1 semana)
 
 - Resolver las PR abiertas 4, 5, 6 y 7: fusionar o cerrar, y renumerar los ADR duplicados (hay dos ADR-0007 en ramas distintas). Los ADR 0007–0009 quedan reservados para ellas; esta arquitectura empieza en 0010.
-- README para público general y documentación técnica aparte (hecho en esta PR).
+- README para público general, licencia MIT y preparación de Zenodo (PR 8).
 - Ninguna firma de herramientas en commits, PR ni documentos (regla 9 de `AGENTS.md`).
 
 **Salida:** `main` contiene perfiles, optimizador y mapa en un estado verificable con `pnpm verify`.
@@ -46,7 +46,7 @@ Pendiente:
 ## Fase 4 · Primera publicación (2 semanas)
 
 - Paquete de datos con README, diccionario, informe de calidad y `CITATION.cff`.
-- Elegir licencia de código y decidir si el repositorio se abre.
+- Decidir si el repositorio se abre (el código ya es MIT).
 - Publicación en Zenodo con autorización expresa (ADR-0015).
 
 **Salida:** DOI de la versión 1.0 de los datos.
@@ -66,4 +66,4 @@ Pendiente:
 |---|---|---|
 | Pasadas de validación, alta carga y consignas fijas, con OBD + GPS | Jesús | Para cerrar la fase 1 |
 | Acceso a descargas del CNIG (IGR-RT, MDT05) desde el entorno de cálculo | Configuración del entorno | Antes de la fase 3 |
-| Autorización para publicar en Zenodo y licencia | Jesús | Fase 4 |
+| Autorización para publicar en Zenodo y apertura del repositorio | Jesús | Fase 4 |

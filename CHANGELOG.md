@@ -13,7 +13,6 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ### Changed
 
-- README reescrito para público no técnico; la información técnica pasa a `docs/desarrollo.md`.
 - `AGENTS.md`: sin firmas de herramientas en commits, PR ni documentos.
 
 ## [0.3.0] - 2026-09-14

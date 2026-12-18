@@ -17,5 +17,5 @@ Queremos publicar los perfiles y las consignas como datos abiertos con un empaqu
 
 ## Consecuencias
 
-- Hay que elegir licencia de código (propuesta: Apache-2.0 o MIT) antes de la primera release pública.
+- Licencia de código: MIT. El empaquetado para Zenodo (`.zenodo.json`, `CITATION.cff`, licencia de datos y guía de publicación) está en la PR 8.
 - El repositorio es privado; publicar código exige decidir si se abre.
