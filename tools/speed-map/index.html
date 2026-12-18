@@ -213,6 +213,7 @@ const MODEINFO={consumo:'Consumo: llegas a la misma hora que yendo a velocidad f
 const S={road:'a6',dir:'increasing',veh:E.VEHICLES[0].id,v:120,a:0,b:null,mode:'consumo',band:10,vot:15,price:null,lim:true,ov:{},pick:null};
 try{const s=JSON.parse(localStorage.getItem('consigna2')||'{}');for(const k of ['road','dir','veh','v','mode','band','vot','lim'])if(k in s)S[k]=s[k]}catch{}
 if(!E.VEHICLES.some(v=>v.id===S.veh))S.veh=E.VEHICLES[0].id;
+const layerId=(r,d)=>(INDEX.find(x=>x.road===r&&x.direction===d)||{}).id;
 const save=()=>{try{localStorage.setItem('consigna2',JSON.stringify({road:S.road,dir:S.dir,veh:S.veh,v:S.v,mode:S.mode,band:S.band,vot:S.vot,lim:S.lim}))}catch{}};
 const cache={};let INDEX=[],cur=null,R0=null,BASE=null;
 $('ver').textContent=E.ENGINE_VERSION;
@@ -301,7 +302,7 @@ function drawNetwork(){
     netLayer.addLayer(L.polyline(ll,{renderer:Rnet,pane:'net',color:'#fff',weight:6,interactive:false}));
     const line=L.polyline(ll,{renderer:Rnet,pane:'net',color:'#f2a541',weight:3.5});
     line.bindTooltip(esc(d.label)+' · pulsa para elegirla',{sticky:true});
-    line.on('click',e=>{L.DomEvent.stop(e);if(S.pick)return;const r=d.routeId.split('-')[0];if(r!==S.road){S.road=r;$('road').value=r;S.a=0;S.b=null;selectRoad(true)}});
+    line.on('click',e=>{L.DomEvent.stop(e);if(S.pick)return;const r=(INDEX.find(x=>x.id===d.routeId)||{}).road;if(r&&r!==S.road){S.road=r;$('road').value=r;S.a=0;S.b=null;selectRoad(true)}});
     netLayer.addLayer(line);
     const step=Math.max(60,Math.floor(d.n/4));
     for(let i=Math.floor(step/2);i<d.n;i+=step)netLayer.addLayer(L.marker([d.lat[i],d.lon[i]],{pane:'labels',interactive:false,keyboard:false,icon:L.divIcon({className:'shield',html:`<b>${esc(short(d.routeId.split('-')[0]))}</b>`,iconSize:[0,0]})}));
@@ -324,14 +325,14 @@ const setRange=(a,b)=>{const mn=Math.ceil(1000/cur.segmentLengthM);S.a=Math.max(
 $('from').onchange=e=>{const a=+e.target.value;setRange(a,S.b<=a+5?cur.n:S.b)};
 $('to').onchange=e=>{const b=+e.target.value;setRange(S.a>=b-5?0:S.a,b)};
 async function selectRoad(fit){
-  if(!INDEX.some(x=>x.id===S.road+'-'+S.dir))S.dir=INDEX.find(x=>x.road===S.road).direction;
+  if(!layerId(S.road,S.dir))S.dir=INDEX.find(x=>x.road===S.road).direction;
   pressAll();
-  cur=await load(S.road+'-'+S.dir);S.ov={};
+  cur=await load(layerId(S.road,S.dir));S.ov={};
   if(S.b==null||S.b>cur.n)S.b=cur.n;if(S.a>=S.b)S.a=0;
   fillSubSelects();compute(fit);save();
 }
 function pressAll(){
-  for(const b of $('dir').children){b.setAttribute('aria-pressed',b.dataset.k===S.dir);b.disabled=!INDEX.some(x=>x.id===S.road+'-'+b.dataset.k)}
+  for(const b of $('dir').children){b.setAttribute('aria-pressed',b.dataset.k===S.dir);b.disabled=!layerId(S.road,b.dataset.k)}
   for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.k===S.mode);
   $('modeInfo').textContent=MODEINFO[S.mode];$('band').value=S.band;
 }
@@ -424,7 +425,7 @@ function blockTitle(b){
 function renderBlocks(){
   const d=cur,{plan,p}=R0,u=p.energyUnit,fx=plan.fixed,t=plan.tot;
   const name=s=>(s.selectedOptions[0]?.textContent||'').replace(/ · PK.*/,'');
-  $('subTitle').textContent=`${short(S.road)} · ${name($('from'))} → ${name($('to'))}`;
+  $('subTitle').textContent=`${short(S.road.split('-')[0])} · ${name($('from'))} → ${name($('to'))}`;
   const nCh=plan.blocks.filter((b,i)=>i&&b.kph!==plan.blocks[i-1].kph).length;
   $('planNote').textContent=`${plan.rasantes} tramos de rasante, ${plan.blocks.length} consignas. ${MODES.find(m=>m[0]===S.mode)[1]}: ${sgn(t.energy-fx.energy,2)} ${u} y ${sgn((t.time-fx.time)/60,1)} min frente a ${S.v} fijo.`;
   $('reset').hidden=!Object.values(S.ov).some(Boolean);
@@ -574,7 +575,7 @@ function navTick(now){
   const lead=Math.max(500,kph/3.6*20);
   if(next){
     const dist=next.m-NAV.d,up=next.kph>b.kph,nb=next.b,pl=placeAt(cur,S.a+nb.from);
-    $('navNext').innerHTML=`En ${distTxt(dist)}: ${up?'sube':'baja'} a <b>${next.kph}</b><small>${esc(E.CLASS_LABEL[nb.cls].replace(/^./,c=>c.toUpperCase()))} de ${fmt(nb.lengthM/1000,1)} km${nb.cls?' al '+fmt(Math.abs(nb.gradePct),1)+' %':''}${pl?' · '+esc(pl):''}</small>`;
+    $('navNext').innerHTML=`En ${distTxt(dist)}: ${up?'sube':'baja'} a <b>${next.kph}</b><small>${esc(E.CLASS_LABEL[nb.cls].replace(/^./,c=>c.toUpperCase()))} de ${fmt(nb.lengthM/1000,1)} km${nb.cls?' al '+fmt(Math.abs(nb.gradePct),1)+' %':''}${cur.pk[S.a+nb.from]!=null?' · PK '+fmt(cur.pk[S.a+nb.from],1):''}${pl?' · '+esc(pl):''}</small>`;
     if(dist<=lead&&!NAV.spoken['p'+next.m]){NAV.spoken['p'+next.m]=1;say(`En ${spoken(dist)}, ${up?'sube':'baja'} a ${next.kph}. ${E.CLASS_LABEL[nb.cls]}${nb.cls?' del '+fmt(Math.abs(nb.gradePct),1)+' por ciento':''}.`)}
   }else $('navNext').innerHTML=`Mantén <b>${b.kph}</b> hasta el final<small>${distTxt(total-NAV.d)} restantes</small>`;
   const reached=NAV.ch.filter(c=>c.m>0&&c.m<=NAV.d).pop();
@@ -582,7 +583,7 @@ function navTick(now){
   let eDone=0,tLeft=0;
   for(let s=0;s<R0.segs.length;s++){const r=E.segment(R0.p,R0.segs[s].len,R0.segs[s].grade,R0.plan.speeds[s],s?R0.plan.speeds[s-1]:R0.plan.speeds[s]);const s0=s*segLen,s1=s0+segLen;if(s1<=NAV.d)eDone+=r.net;else if(s0>=NAV.d)tLeft+=r.t;else{const fr=(NAV.d-s0)/segLen;eDone+=r.net*fr;tLeft+=r.t*(1-fr)}}
   const lims=cur._lim[Math.min(cur.n-1,i0)],pl=placeAt(cur,i0);
-  $('navStat').textContent=`${distTxt(total-NAV.d)} y ${hm(tLeft)} hasta el final · ${fmt(eDone,2)} ${R0.p.energyUnit} gastados${pl?' · '+pl:''}${S.lim&&lims&&b.kph>lims?` · lím. ${lims}`:''}`;
+  $('navStat').textContent=`${cur.pk[i0]!=null?'PK '+fmt(cur.pk[i0]+(cur.pk[i1]-cur.pk[i0])*f,1)+' · ':''}${distTxt(total-NAV.d)} y ${hm(tLeft)} hasta el final · ${fmt(eDone,2)} ${R0.p.energyUnit} gastados${pl?' · '+pl:''}${S.lim&&lims&&b.kph>lims?` · lím. ${lims}`:''}`;
   if(NAV.d>=total-1&&!NAV.spoken.end){NAV.spoken.end=1;say('Has llegado al final del tramo.')}
   NAV.raf=requestAnimationFrame(navTick);
 }
@@ -611,7 +612,7 @@ document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textar
 (async()=>{
   loadBase();
   INDEX=await (await fetch('data/index.json')).json();
-  const roads=[...new Set(INDEX.map(x=>x.road))].sort((a,b)=>(parseInt(a.replace(/\D/g,''))-parseInt(b.replace(/\D/g,'')))||a.localeCompare(b));
+  const roads=[...new Set(INDEX.map(x=>x.road))].sort((a,b)=>(parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)))||a.localeCompare(b));
   const lab=r=>(INDEX.find(x=>x.road===r)||{}).label||short(r);
   $('road').innerHTML=roads.map(r=>`<option value="${esc(r)}">${esc(lab(r))}</option>`).join('');
   if(!roads.includes(S.road))S.road='a6';

@@ -101,8 +101,22 @@ for (const id of routes) {
 
 // Índice de rutas disponibles en la salida (incluye las generadas en otras ejecuciones).
 const index: { id: string; road: string; direction: string; label: string; km: number }[] = [];
-for (const f of (await readdir(outDir)).filter((f) => /-(increasing|decreasing)\.json$/.test(f)).sort()) {
+const sections: { base: string; direction: string; a: number; b: number; road: string; label: string }[] = [];
+// Las vías discontinuas van en secciones (<vía>-<sentido>-pk<desde>-<hasta>): cada sección es una vía más del selector.
+for (const f of (await readdir(outDir)).filter((f) => /-(increasing|decreasing)(-pk[\d.]+-[\d.]+)?\.json$/.test(f)).sort()) {
   const layer = JSON.parse(await readFile(join(outDir, f), "utf8"));
-  index.push({ id: layer.routeId, road: layer.routeId.split("-")[0], direction: layer.direction, label: layer.label, km: Math.round(layer.grade.length * layer.segmentLengthM / 100) / 10 });
+  const section = /-pk([\d.]+)-([\d.]+)$/.exec(layer.routeId);
+  const base = layer.routeId.split("-")[0];
+  let road = base;
+  let label = layer.label;
+  if (section) {
+    // La sección del otro sentido que se solapa con esta comparte entrada en el selector.
+    const [a, b] = [Number(section[1]), Number(section[2])];
+    const twin = sections.find((x) => x.base === base && x.direction !== layer.direction && Math.min(b, x.b) - Math.max(a, x.a) > 0.5 * (b - a));
+    road = twin ? twin.road : `${base}-pk${section[1]}-${section[2]}`;
+    label = twin ? twin.label : `${layer.label} · PK ${section[1]}–${section[2]}`;
+    sections.push({ base, direction: layer.direction, a, b, road, label });
+  }
+  index.push({ id: layer.routeId, road, direction: layer.direction, label, km: Math.round(layer.grade.length * layer.segmentLengthM / 100) / 10 });
 }
 await writeFile(join(outDir, "index.json"), JSON.stringify(index));
