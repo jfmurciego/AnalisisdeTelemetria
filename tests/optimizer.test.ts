@@ -4,7 +4,7 @@ import test from "node:test";
 import { calibrateWillans, type SteadySample } from "../lib/model/calibration.ts";
 import { GENERIC_COMPACT_HEV, neutralGradePct, segmentEnergy, steadyConsumptionL100, steadyFuelRateLph } from "../lib/model/vehicle-physics.ts";
 import { buildSpeedCues } from "../lib/optimizer/cues.ts";
-import { buildAdaptiveSegments, buildSegments, constantSpeedPlan, cruiseBand, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
+import { buildAdaptiveSegments, buildSegments, constantSpeedPlan, evaluatePlan, cruiseBand, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
 import { breakEvenValueOfTime, speedCostTable } from "../lib/optimizer/sweet-spot.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -195,4 +195,22 @@ test("legal limits can be switched off only explicitly", async () => {
   assert.ok(capped.segments.every((s) => s.speedKph <= (s.speedLimitKph ?? 130)));
   const free = optimizeSpeedProfile(vehicle, segments, { minKph: 90, maxKph: 130, respectLegalLimits: false }, { ...objective, valueOfTimeEurPerH: 40 });
   assert.ok(free.segments.some((s) => s.speedKph > 120));
+});
+
+test("engine-off hybrids burn nothing with no wheel load and pay distance losses only when running", () => {
+  const hybrid = { ...vehicle, engineOffWhenNoLoad: true, distanceFuelJPerM: 800 };
+  const coasting = segmentEnergy(hybrid, 1000, -6, 120 / 3.6);
+  assert.equal(coasting.fuelL, 0);
+  const cruising = segmentEnergy(hybrid, 1000, 0, 120 / 3.6);
+  const withoutDistance = segmentEnergy({ ...hybrid, distanceFuelJPerM: 0 }, 1000, 0, 120 / 3.6);
+  assert.ok(Math.abs(cruising.fuelL - withoutDistance.fuelL - (800 * 1000) / hybrid.fuelLhvJPerL) < 1e-9);
+});
+
+test("evaluatePlan re-measures a decided plan with another model without changing speeds", async () => {
+  const segments = await syntheticSegments();
+  const decided = optimizeSpeedProfile(vehicle, segments, { minKph: 100, maxKph: 120, entrySpeedKph: 120 }, objective);
+  const other = { ...vehicle, cdaM2: 0.8 };
+  const measured = evaluatePlan(other, decided, objective, 120);
+  assert.deepEqual(measured.segments.map((s) => s.speedKph), decided.segments.map((s) => s.speedKph));
+  assert.ok(measured.totals.fuelL > decided.totals.fuelL);
 });

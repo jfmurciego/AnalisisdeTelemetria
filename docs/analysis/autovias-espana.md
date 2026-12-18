@@ -1,6 +1,6 @@
 # 27 autovías de España: dónde compensa bajar la consigna
 
-Fecha: 2026-12-18 · 54 vías-sentido, 15.693 km · Perfiles del importador de carreteras (geometría OSM/Overture, cota MDT25 del IGN, límites OSM, PK provisional; fuera de Git) · Vehículo: híbrido compacto genérico **sin calibrar** · Tramos de 500 m, banda `[112, 120]` km/h, nunca por encima del límite · Reproducible con `scripts/batch-analysis.ts --vehicles generic-compact-hev` y `scripts/national-ranking.ts`.
+Fecha: 2026-12-18 · 54 vías-sentido, 15.693 km · Perfiles del importador de carreteras (geometría OSM/Overture, cota MDT25 del IGN, límites OSM, PK provisional; fuera de Git) · Vehículo: híbrido compacto genérico **sin calibrar** · Tramos adaptativos por rasante (celdas de 50 m), banda `[90, 120]` km/h, regeneración sin abono, modelo con codo de alta carga (hipótesis; ver `auditoria-metodologia.md`), nunca por encima del límite · Reproducible con `scripts/batch-analysis.ts --adaptive --min 90 --vehicles generic-compact-hev` y `scripts/national-ranking.ts`.
 
 ## Conclusiones
 
@@ -10,61 +10,60 @@ Fecha: 2026-12-18 · 54 vías-sentido, 15.693 km · Perfiles del importador de c
 4. **Cada hora extra al volante ahorra entre 17 y 21 € en combustible con este híbrido**, sea cual sea la vía. Si tu hora vale menos, compensa bajar; si vale más, mantén 120.
 5. **Frenada forzada del crucero** (bajadas más pronunciadas que ≈ −3,9 % a 120): la A-52 hacia Vigo (45 km), la A-8 en sentido Galicia → País Vasco (39 km) y la A-6 hacia A Coruña (35 km) son las que más tienen. Es donde un crucero predictivo o un aviso de "deja caer la velocidad antes de la cima" tiene más sentido.
 
-## Ranking por ahorro con +2 % de tiempo
+> **Actualización tras la auditoría (2026-12-18).** Con el algoritmo nuevo, aceptar un 2 % más de tiempo ahorra 2,7–8,0 % y un 5 %, 6,6–12,7 % con el híbrido genérico; a igual tiempo, 0–3,4 %. Estas cifras dependen de la hipótesis de pérdida de rendimiento a alta carga, que la primera pasada real del Kia no confirma (ver `auditoria-metodologia.md`). Con el modelo ajustado a esa pasada, el ahorro en la A-6 es mucho menor (≈ 2 % con un 5 % más de tiempo). Las conclusiones de arriba corresponden a la versión anterior.
+
+## Ranking por ahorro con +2 % de tiempo (algoritmo nuevo)
 
 | Vía | Sentido | km | Desnivel m/km | Frenada forzada km | Fijo 120 (L/100 km) | Mismo tiempo | +2 % tiempo | +5 % tiempo | €/h a +2 % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| A-67 | creciente | 205 | 6,5 | 17,0 | 5,51 | 0,2 % | 4,2 % | 8,9 % | 20 |
-| A-8 | decreciente | 256 | 10,3 | 20,5 | 5,75 | 0,3 % | 4,1 % | 8,5 % | 21 |
-| A-1 | decreciente | 244 | 10,3 | 21,0 | 5,93 | 0,1 % | 3,9 % | 8,2 % | 21 |
-| A-8 | creciente | 487 | 9,9 | 39,0 | 5,78 | 0,2 % | 3,9 % | 8,5 % | 21 |
-| A-30 | decreciente | 192 | 5,9 | 6,5 | 5,38 | 0,0 % | 3,7 % | 8,4 % | 19 |
-| A-7 | decreciente | 440 | 8,8 | 22,5 | 5,85 | 0,3 % | 3,7 % | 8,3 % | 20 |
-| A-7 | creciente | 441 | 9,4 | 23,0 | 6,00 | 0,2 % | 3,7 % | 8,0 % | 20 |
-| A-44 | creciente | 182 | 11,0 | 12,0 | 6,06 | 0,1 % | 3,7 % | 8,0 % | 21 |
-| A-52 | decreciente | 306 | 10,6 | 44,7 | 5,95 | 0,1 % | 3,6 % | 7,9 % | 20 |
-| A-92 | creciente | 392 | 9,0 | 26,5 | 5,95 | 0,1 % | 3,6 % | 8,1 % | 20 |
-| A-1 | creciente | 245 | 11,0 | 16,5 | 6,10 | 0,1 % | 3,6 % | 7,9 % | 20 |
-| A-92 | decreciente | 392 | 9,3 | 26,0 | 6,03 | 0,0 % | 3,5 % | 7,8 % | 19 |
-| A-23 | creciente | 395 | 7,2 | 16,5 | 5,84 | 0,2 % | 3,5 % | 7,5 % | 19 |
-| A-31 | decreciente | 240 | 4,0 | 4,5 | 5,63 | 0,2 % | 3,5 % | 7,9 % | 18 |
-| A-11 | decreciente | 63 | 5,0 | 3,0 | 5,53 | 0,3 % | 3,5 % | 7,9 % | 20 |
-| A-6 | creciente | 589 | 7,8 | 35,0 | 6,02 | 0,2 % | 3,5 % | 7,7 % | 19 |
-| A-2 | creciente | 325 | 7,1 | 22,5 | 5,91 | 0,1 % | 3,5 % | 7,9 % | 20 |
-| A-44 | decreciente | 182 | 10,5 | 14,0 | 6,07 | 0,1 % | 3,4 % | 7,6 % | 19 |
-| A-11 | creciente | 100 | 8,8 | 3,5 | 6,69 | 0,3 % | 3,4 % | 7,3 % | 21 |
-| A-45 | decreciente | 145 | 11,3 | 8,5 | 6,14 | 0,0 % | 3,4 % | 7,6 % | 19 |
-| A-3 | creciente | 347 | 7,3 | 16,5 | 5,80 | 0,0 % | 3,4 % | 7,8 % | 19 |
-| A-4 | creciente | 517 | 5,4 | 12,5 | 5,83 | 0,0 % | 3,4 % | 7,6 % | 19 |
-| A-40 | decreciente | 79 | 6,2 | 2,0 | 5,69 | 0,2 % | 3,3 % | 7,8 % | 18 |
-| A-2 | decreciente | 326 | 8,7 | 15,5 | 6,31 | 0,0 % | 3,3 % | 7,2 % | 19 |
-| AP-9 | decreciente | 175 | 10,3 | 13,0 | 6,19 | 0,4 % | 3,3 % | 7,8 % | 20 |
-| AP-7 | decreciente | 470 | 5,0 | 3,0 | 5,90 | 0,0 % | 3,3 % | 7,5 % | 17 |
-| A-45 | creciente | 145 | 10,6 | 8,5 | 5,83 | 0,0 % | 3,3 % | 8,0 % | 19 |
-| A-40 | creciente | 130 | 6,3 | 3,0 | 6,31 | 0,4 % | 3,3 % | 7,3 % | 19 |
-| A-4 | decreciente | 517 | 6,5 | 16,0 | 6,15 | 0,0 % | 3,3 % | 7,2 % | 18 |
-| AP-9 | creciente | 176 | 10,6 | 10,0 | 6,23 | 0,7 % | 3,2 % | 7,5 % | 19 |
-| A-67 | decreciente | 204 | 10,0 | 6,5 | 6,56 | 0,2 % | 3,2 % | 7,1 % | 20 |
-| A-43 | creciente | 174 | 1,6 | 0,0 | 5,97 | 0,0 % | 3,2 % | 7,2 % | 18 |
-| A-30 | creciente | 192 | 9,4 | 6,0 | 6,55 | 0,0 % | 3,2 % | 7,0 % | 19 |
-| A-22 | decreciente | 107 | 6,4 | 2,5 | 5,79 | 0,1 % | 3,1 % | 7,8 % | 19 |
-| A-52 | creciente | 307 | 13,0 | 28,5 | 6,67 | 0,1 % | 3,1 % | 7,0 % | 20 |
-| AP-68 | decreciente | 291 | 5,4 | 3,5 | 6,10 | 0,3 % | 3,1 % | 7,2 % | 18 |
-| A-23 | decreciente | 391 | 8,7 | 13,0 | 6,35 | 0,2 % | 3,0 % | 7,2 % | 19 |
-| A-6 | decreciente | 589 | 8,8 | 27,0 | 6,31 | 0,2 % | 3,0 % | 7,3 % | 20 |
-| A-22 | creciente | 107 | 8,9 | 3,0 | 6,55 | 0,1 % | 3,0 % | 6,8 % | 19 |
-| A-66 | decreciente | 581 | 6,3 | 19,0 | 5,95 | 0,1 % | 3,0 % | 7,3 % | 18 |
-| A-50 | decreciente | 100 | 4,0 | 3,0 | 5,68 | 0,0 % | 3,0 % | 7,9 % | 18 |
-| AP-7 | creciente | 471 | 5,5 | 0,5 | 6,17 | 0,1 % | 3,0 % | 7,0 % | 17 |
-| A-3 | decreciente | 347 | 9,0 | 10,5 | 6,30 | 0,0 % | 3,0 % | 7,2 % | 18 |
-| A-5 | decreciente | 402 | 6,3 | 6,5 | 6,32 | 0,0 % | 2,9 % | 6,8 % | 18 |
-| A-66 | creciente | 581 | 7,5 | 9,5 | 6,34 | 0,2 % | 2,9 % | 7,1 % | 18 |
-| A-49 | creciente | 133 | 5,3 | 1,5 | 6,15 | 0,1 % | 2,8 % | 6,9 % | 18 |
-| A-31 | creciente | 240 | 7,4 | 1,0 | 6,70 | 0,2 % | 2,8 % | 6,5 % | 18 |
-| A-5 | creciente | 375 | 5,0 | 4,0 | 6,01 | 0,0 % | 2,8 % | 7,0 % | 18 |
-| AP-68 | creciente | 291 | 5,8 | 2,0 | 6,28 | 0,4 % | 2,7 % | 7,1 % | 18 |
-| A-62 | creciente | 349 | 4,0 | 1,5 | 6,10 | 0,0 % | 2,7 % | 6,8 % | 18 |
-| A-49 | decreciente | 133 | 5,3 | 1,5 | 6,12 | 0,2 % | 2,7 % | 7,2 % | 18 |
-| A-62 | decreciente | 349 | 4,3 | 0,5 | 6,20 | 0,0 % | 2,7 % | 6,8 % | 18 |
-| A-50 | creciente | 100 | 6,9 | 0,0 | 6,69 | 0,1 % | 2,7 % | 6,7 % | 17 |
-| A-43 | decreciente | 174 | 3,0 | 0,0 | 6,42 | 0,0 % | 2,6 % | 7,0 % | 18 |
+| A-11 | creciente | 100 | 12,6 | 8,2 | 7,08 | 2,0 % | 8,0 % | 12,2 % | 53 |
+| A-8 | decreciente | 256 | 12,1 | 29,0 | 6,13 | 3,0 % | 7,5 % | 12,7 % | 39 |
+| A-67 | creciente | 205 | 7,8 | 20,7 | 5,82 | 3,4 % | 7,3 % | 11,8 % | 38 |
+| A-8 | creciente | 487 | 11,4 | 51,6 | 6,13 | 3,0 % | 7,3 % | 12,2 % | 39 |
+| A-44 | creciente | 182 | 12,3 | 17,6 | 6,39 | 1,9 % | 6,8 % | 11,3 % | 39 |
+| A-44 | decreciente | 182 | 11,8 | 17,8 | 6,35 | 1,4 % | 6,5 % | 11,0 % | 38 |
+| A-7 | decreciente | 440 | 9,9 | 31,6 | 6,10 | 2,6 % | 6,5 % | 11,0 % | 35 |
+| A-7 | creciente | 441 | 10,5 | 31,4 | 6,25 | 2,5 % | 6,4 % | 10,7 % | 36 |
+| A-92 | decreciente | 392 | 10,1 | 31,3 | 6,28 | 1,7 % | 6,2 % | 10,6 % | 35 |
+| A-92 | creciente | 392 | 9,8 | 30,4 | 6,18 | 1,8 % | 6,2 % | 10,6 % | 34 |
+| A-1 | decreciente | 244 | 11,3 | 26,1 | 6,13 | 0,8 % | 6,1 % | 10,6 % | 33 |
+| A-67 | decreciente | 204 | 11,1 | 8,7 | 6,86 | 2,2 % | 6,0 % | 10,1 % | 37 |
+| A-52 | decreciente | 306 | 11,5 | 47,4 | 6,17 | 0,9 % | 5,9 % | 10,5 % | 34 |
+| A-45 | creciente | 145 | 11,1 | 11,6 | 6,04 | 1,2 % | 5,8 % | 10,4 % | 31 |
+| AP-9 | decreciente | 175 | 11,5 | 15,2 | 6,44 | 1,7 % | 5,6 % | 10,5 % | 33 |
+| A-6 | creciente | 589 | 8,7 | 42,4 | 6,20 | 1,1 % | 5,5 % | 9,9 % | 32 |
+| AP-9 | creciente | 176 | 11,6 | 14,5 | 6,48 | 2,1 % | 5,5 % | 10,3 % | 33 |
+| A-2 | creciente | 325 | 8,1 | 26,4 | 6,07 | 0,9 % | 5,4 % | 9,6 % | 30 |
+| A-40 | creciente | 130 | 7,2 | 3,5 | 6,55 | 3,2 % | 5,4 % | 9,4 % | 32 |
+| A-6 | decreciente | 589 | 9,7 | 37,6 | 6,49 | 0,9 % | 5,3 % | 9,2 % | 31 |
+| A-52 | creciente | 307 | 13,9 | 33,1 | 6,94 | 0,7 % | 5,2 % | 10,0 % | 34 |
+| A-3 | creciente | 347 | 8,1 | 19,9 | 5,93 | 0,9 % | 5,2 % | 9,5 % | 28 |
+| A-2 | decreciente | 326 | 9,4 | 19,3 | 6,48 | 0,7 % | 5,1 % | 9,1 % | 30 |
+| A-23 | creciente | 395 | 7,8 | 22,2 | 6,01 | 1,3 % | 5,1 % | 9,6 % | 29 |
+| A-30 | creciente | 192 | 10,3 | 9,1 | 6,71 | 0,8 % | 5,0 % | 8,8 % | 30 |
+| A-4 | creciente | 517 | 6,2 | 18,6 | 5,96 | 1,0 % | 4,8 % | 9,1 % | 28 |
+| A-45 | decreciente | 145 | 11,9 | 9,6 | 6,26 | 0,5 % | 4,8 % | 8,9 % | 27 |
+| A-23 | decreciente | 391 | 9,3 | 15,7 | 6,53 | 1,5 % | 4,7 % | 8,7 % | 30 |
+| A-30 | decreciente | 192 | 6,7 | 10,1 | 5,47 | 0,4 % | 4,7 % | 9,3 % | 26 |
+| A-4 | decreciente | 517 | 7,2 | 19,8 | 6,28 | 1,1 % | 4,7 % | 8,9 % | 28 |
+| A-22 | decreciente | 107 | 7,3 | 3,6 | 5,90 | 0,6 % | 4,6 % | 9,2 % | 26 |
+| A-49 | decreciente | 133 | 6,0 | 2,5 | 6,24 | 1,6 % | 4,4 % | 8,7 % | 27 |
+| A-3 | decreciente | 347 | 9,8 | 13,8 | 6,43 | 0,6 % | 4,4 % | 8,3 % | 27 |
+| A-22 | creciente | 107 | 9,8 | 3,5 | 6,68 | 0,9 % | 4,3 % | 8,4 % | 29 |
+| AP-68 | creciente | 291 | 6,6 | 5,7 | 6,39 | 1,1 % | 4,2 % | 8,3 % | 25 |
+| A-66 | decreciente | 581 | 6,9 | 23,0 | 6,04 | 0,9 % | 4,1 % | 8,2 % | 24 |
+| A-31 | decreciente | 240 | 4,6 | 7,8 | 5,70 | 0,7 % | 4,1 % | 8,2 % | 23 |
+| A-49 | creciente | 133 | 5,8 | 1,7 | 6,26 | 1,6 % | 4,1 % | 8,3 % | 25 |
+| A-66 | creciente | 581 | 8,1 | 11,9 | 6,43 | 0,8 % | 4,0 % | 8,1 % | 25 |
+| AP-68 | decreciente | 291 | 6,0 | 7,2 | 6,19 | 1,1 % | 3,9 % | 8,0 % | 23 |
+| A-31 | creciente | 240 | 8,1 | 3,0 | 6,81 | 1,1 % | 3,8 % | 7,5 % | 26 |
+| A-50 | decreciente | 100 | 4,5 | 3,5 | 5,72 | 0,3 % | 3,7 % | 7,9 % | 20 |
+| AP-7 | decreciente | 470 | 5,5 | 5,0 | 5,94 | 0,2 % | 3,6 % | 7,8 % | 20 |
+| A-5 | creciente | 375 | 5,7 | 5,9 | 6,06 | 0,2 % | 3,4 % | 7,9 % | 22 |
+| A-62 | creciente | 349 | 4,5 | 2,5 | 6,14 | 0,3 % | 3,4 % | 7,5 % | 20 |
+| A-50 | creciente | 100 | 7,5 | 0,5 | 6,76 | 0,4 % | 3,4 % | 7,5 % | 23 |
+| A-5 | decreciente | 402 | 7,1 | 9,6 | 6,37 | 0,2 % | 3,4 % | 7,3 % | 23 |
+| A-62 | decreciente | 349 | 4,7 | 1,4 | 6,25 | 0,3 % | 3,4 % | 7,4 % | 20 |
+| AP-7 | creciente | 471 | 6,0 | 2,8 | 6,20 | 0,1 % | 3,1 % | 7,4 % | 19 |
+| A-43 | creciente | 174 | 1,8 | 0,3 | 5,97 | 0,0 % | 3,1 % | 7,2 % | 18 |
+| A-43 | decreciente | 174 | 3,2 | 0,1 | 6,43 | 0,0 % | 2,7 % | 6,6 % | 19 |

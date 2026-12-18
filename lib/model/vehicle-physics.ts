@@ -55,6 +55,17 @@ export interface VehiclePhysicsParams {
   highLoadKneeW?: number;
   /** Sobrecoste relativo de cada W por encima del codo (0,3 = un 30 % más de combustible por W). */
   highLoadPenalty?: number;
+  /**
+   * Híbridos: el motor térmico se apaga cuando la potencia en rueda es ≤ 0, de modo
+   * que `basePowerW` solo se paga con el motor encendido (observado en la pasada real
+   * del Kia: caudal 0 L/h con potencia negativa y en bajadas de más del 2 %).
+   */
+  engineOffWhenNoLoad?: boolean;
+  /**
+   * Combustible químico por metro con el motor encendido, J/m: pérdidas que crecen
+   * con el régimen y por tanto con la velocidad (equivale a un término c·v en L/h).
+   */
+  distanceFuelJPerM?: number;
   /** Potencia química consumida con independencia de la carga (fricción, auxiliares), W. */
   basePowerW: number;
   /** Fracción de la energía de frenado recuperada en batería (0 si no es híbrido). */
@@ -188,7 +199,7 @@ export function segmentEnergy(
     positiveJ / params.marginalEfficiency +
     (params.quadraticLossPerW ?? 0) * wheelPowerW * wheelPowerW * timeS +
     ((params.highLoadPenalty ?? 0) * aboveKneeW * timeS) / params.marginalEfficiency +
-    params.basePowerW * timeS;
+    (params.engineOffWhenNoLoad && positiveJ <= 0 ? 0 : params.basePowerW * timeS + (params.distanceFuelJPerM ?? 0) * lengthM);
   const regenJ = negativeJ * params.regenEfficiency;
   return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
 }

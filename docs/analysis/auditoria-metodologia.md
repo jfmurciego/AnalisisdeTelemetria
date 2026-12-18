@@ -50,3 +50,52 @@ Velocidad media recomendada (km/h) según pendiente del tramo, en tramos con lí
 - **Velocidad dentro del tramo**: la programación dinámica da una consigna por tramo; la transición entre tramos se aproxima con aceleración máxima de 0,4 m/s² y deceleración de 0,5 m/s².
 - **Tráfico y adelantamientos**: no modelados; el plan supone carretera libre.
 - **Validación**: falta comparar con pasadas reales siguiendo el plan frente a crucero fijo (protocolo A/B en `docs/research/aplicacion-al-proyecto.md`).
+
+## Contraste con la pasada real del Kia (Benavente → Madrid, 280 km)
+
+Una pasada de Car Scanner (velocidad y caudal) se alineó con el perfil IGN de la A-6 (correlación 0,77 entre caudal y potencia prevista) y se resumió en 370 ventanas de 20 s, sin coordenadas ni horas (`/mnt/project-files/calibracion-kia/`, fuera de Git).
+
+**Lo que dicen los datos:**
+
+1. **Con potencia en rueda negativa el motor se apaga** (caudal 0 L/h): no hay consumo base en bajadas.
+2. **No hay codo de alta carga hasta 39 kW**: ajustar un codo a 20, 25, 30 o 35 kW no mejora el error (RMSE 1,19 L/h en todos) y su coeficiente sale ligeramente negativo. Por encima de 39 kW no hay datos: el codo ni se confirma ni se descarta. **El codo del híbrido genérico es una hipótesis**, no un hecho medido.
+3. **El mejor ajuste incluye la velocidad**: caudal ≈ 0,42 + 0,215·P[kW] + 0,026·v[km/h] L/h con motor encendido. Reproduce la curva llana medida: ≈ 5,4 L/100 km a 97 km/h y ≈ 6,1 a 120.
+4. **El conductor**: 121–122 km/h en llano y en subidas hasta el 4 %, 117 en bajadas del 2–9 % y 105 en la subida fuerte (4–9 %), donde mantiene la potencia por debajo de ~25 kW.
+
+**Con ese modelo del Kia en la A-6 completa** (límite legal, banda 90–120; se decide con la variante convexa y se mide con la real):
+
+| Tiempo extra | Madrid → A Coruña | A Coruña → Madrid |
+|---|---|---|
+| ≈ 0 % | −0,5 % | −0,3 % |
+| +2 % | 0,0 % | −0,3 % |
+| +5 % | −2,2 % | −1,8 % |
+
+**Conclusión honesta:** con lo medido hasta ahora, en este híbrido a velocidad de autovía **bajar la consigna ahorra bastante menos de lo que predicen los modelos genéricos** (un 2 % con un 5 % más de tiempo, frente a un 7–9 %). El consumo por kilómetro del Kia cambia poco entre 110 y 125 km/h. Esto es una sola pasada, con caudal OBD de resolución 1 L/h y potencias hasta 39 kW: hace falta al menos una pasada por subidas largas (más de 40 kW) y otra a consigna fija distinta para cerrar la cuestión del codo y de la curva por velocidad.
+
+Las cifras del análisis nacional (`autovias-espana.md`) siguen usando el híbrido genérico con codo y deben leerse como **escenario con pérdida de rendimiento a alta carga**, no como predicción para el Kia.
+
+## Calibración v2 del Kia (pasada A-6 completa)
+
+Datos: una pasada real La Bañeza–Madrid (≈ 309 km), alineada a 1 Hz con el perfil IGN de la A-6
+(9.915 de 12.976 s emparejados a menos de 60 m). No se incorporan trazas ni coordenadas al repositorio;
+solo los agregados siguientes.
+
+| Magnitud | Valor |
+|---|---|
+| Ventanas de 10 s útiles | 615 (de 657) |
+| Potencia en rueda observada | −16,8 a 42,2 kW |
+| Ajuste con motor encendido | caudal ≈ 1,158 + 0,178·P[kW] + 0,025·v[km/h] L/h (RMSE 1,40 L/h) |
+| Codo de alta carga | no detectado hasta 42 kW (términos de codo negativos o sin mejora) |
+| Con P ≤ 0 | caudal ≈ 0 (motor apagado) |
+| L/100 km por velocidad (llano) | 6,5 (102) · 6,2 (107) · 6,4 (116) · 6,0 (120) · 5,9 (125) · 6,3 (130) · 6,8 (137) |
+
+Resultado en la A-6 con el modelo v2 (decidido con la variante convexa, medido con el ajuste), frente a 120 fijo:
+
+| Sentido | +0 % tiempo | +2 % tiempo | +4 % tiempo |
+|---|---|---|---|
+| Hacia Madrid | −0,2 % | +0,1 % | −0,8 % |
+| Hacia A Coruña | −0,4 % | −0,4 % | −1,4 % |
+
+Lectura: con este coche y en el rango medido, el consumo casi no depende de la velocidad entre 105 y 125 km/h,
+y redistribuir la velocidad entre tramos ahorra muy poco. La hipótesis de levantar el pie en subidas fuertes
+no está probada ni refutada: falta una pasada con rampas largas por encima de 42 kW.
