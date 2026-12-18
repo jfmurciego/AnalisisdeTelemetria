@@ -51,6 +51,9 @@ Modelo físico, calibración, optimizador DP, sweet spot, avisos, pruebas sinté
 ### Fase 1b · No linealidad y análisis masivo ✅ (2026-12-18)
 Willans cuadrático, catálogo de vehículos genéricos y análisis masivo con informe sintético (`docs/analysis/analisis-sintetico.md`).
 
+### Fase 3b · Radiales con perfiles reales ✅ (2026-12-18)
+Análisis de A-1 a A-6 en ambos sentidos y avisos de la A-6 con coordenadas (`docs/analysis/radiales.md`). Hallazgo: en turismos, repartir la velocidad por el terreno sin perder tiempo ahorra < 1 %; el ahorro está en la velocidad media.
+
 ### Fase 2 · Calibración con el Kia (en cuanto lleguen las pasadas de la A6)
 - Extraer muestras estables (|a| < 0,15 m/s², ≥ 40 km/h) de cada sesión → `calibrateWillans`.
 - Como no hay GPS, alinear pendiente por **distancia recorrida** contra el perfil de la A6 (correlación cruzada de velocidad/caudal con la pendiente esperada) o pedir que las próximas pasadas registren GPS en Car Scanner.

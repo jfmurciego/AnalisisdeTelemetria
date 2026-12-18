@@ -152,3 +152,14 @@ test("quadratic Willans term makes the optimizer ease off on climbs", async () =
   };
   assert.ok(climbMean(8e-6) > climbMean(0) + 1, `diferencia llano−subida: lineal ${climbMean(0)}, cuadrático ${climbMean(8e-6)}`);
 });
+
+test("cues never leave the announced set speed above a posted limit", async () => {
+  const segments = await syntheticSegments();
+  const plan = optimizeSpeedProfile(vehicle, segments, { minKph: 112, maxKph: 120, entrySpeedKph: 120 }, { ...objective, valueOfTimeEurPerH: 15 });
+  const cues = buildSpeedCues(plan.segments, { minSpacingM: 5000, ecoMinHoldM: 10000 });
+  for (const segment of plan.segments) {
+    const active = [...cues].reverse().find((c) => c.changeAtM <= segment.startM);
+    if (active && segment.speedLimitKph !== undefined) assert.ok(active.targetKph <= segment.speedLimitKph, `km ${segment.startM / 1000}: ${active.targetKph} > ${segment.speedLimitKph}`);
+  }
+  assert.ok(cues.some((c) => c.mandatory && /límite de 100/.test(c.voiceText)));
+});

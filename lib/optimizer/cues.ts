@@ -4,7 +4,10 @@
  *  - Se suaviza el plan con mediana móvil para eliminar oscilaciones de 1 tramo.
  *  - Un aviso solo se emite si la consigna cambia al menos `minChangeKph`.
  *  - Dos avisos están separados al menos `minSpacingM`.
- *  - Una consigna nueva debe mantenerse al menos `minHoldM` (histéresis).
+ *  - Una consigna nueva debe mantenerse al menos `minHoldM` (histéresis); las de
+ *    eficiencia pura, al menos `ecoMinHoldM` (2 km) para no saturar al conductor.
+ *  - Un límite inferior a la consigna vigente genera siempre aviso, sin filtros:
+ *    la consigna anunciada nunca supera el límite del tramo.
  *  - El aviso se adelanta `leadSeconds` a la velocidad actual más la distancia de
  *    transición (|v₂²−v₁²| / 2a), o `leadM` si se fija explícitamente.
  * Valores iniciales tomados de docs/research/aplicacion-al-proyecto.md.
@@ -13,7 +16,7 @@
 
 import type { SegmentPlan } from "./speed-profile.ts";
 
-export const CUES_VERSION = "0.2.0";
+export const CUES_VERSION = "0.3.0";
 const LOOKAHEAD_M = 1500;
 
 export interface SpeedCue {
@@ -24,6 +27,8 @@ export interface SpeedCue {
   fromKph: number;
   targetKph: number;
   action: "subir" | "bajar" | "mantener";
+  /** true si el aviso lo impone un límite de velocidad (siempre se emite). */
+  mandatory?: boolean;
   reason: string;
   voiceText: string;
   version: string;
@@ -36,6 +41,8 @@ export interface CueOptions {
   leadSeconds?: number;
   transitionAccelerationMs2?: number;
   minHoldM?: number;
+  /** Mantenimiento mínimo de una consigna de eficiencia (no impuesta por un límite). */
+  ecoMinHoldM?: number;
   smoothingWindow?: number;
 }
 
@@ -75,7 +82,9 @@ export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): S
     const transition = Math.abs(v2 * v2 - v1 * v1) / (2 * (options.transitionAccelerationMs2 ?? 0.4));
     return v1 * (options.leadSeconds ?? 10) + transition;
   };
-  const speeds = smoothSpeeds(plan.map((s) => s.speedKph), options.smoothingWindow ?? 3);
+  // El suavizado nunca puede dejar una consigna por encima del límite del tramo.
+  const speeds = smoothSpeeds(plan.map((s) => s.speedKph), options.smoothingWindow ?? 3).map((v, i) => Math.min(v, plan[i].speedLimitKph ?? Infinity));
+  const ecoHold = options.ecoMinHoldM ?? 2000;
 
   const cues: SpeedCue[] = [];
   let current = speeds[0];
@@ -92,10 +101,15 @@ export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): S
   });
   let lastChangeM = startM;
   for (let i = 1; i < plan.length; i += 1) {
-    const target = speeds[i];
     const changeAtM = plan[i].startM;
-    if (Math.abs(target - current) < minChange) continue;
-    if (changeAtM - lastChangeM < minSpacing) continue;
+    // Un límite inferior a la consigna vigente obliga a avisar siempre, sin filtros.
+    const limit = plan[i].speedLimitKph;
+    const mandatory = limit !== undefined && limit < current;
+    const target = mandatory ? Math.min(speeds[i], limit) : speeds[i];
+    if (!mandatory) {
+      if (Math.abs(target - current) < minChange) continue;
+      if (changeAtM - lastChangeM < minSpacing) continue;
+    }
     // Mirar hacia delante: la razón es el terreno de los próximos tramos con la nueva consigna.
     let j = i;
     let lengthM = 0;
@@ -110,7 +124,10 @@ export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): S
       lengthM += plan[j].lengthM;
       j += 1;
     }
-    if (lengthM < minHold && j < plan.length) continue;
+    // Las consignas de eficiencia exigen más permanencia que las de subir tras un límite.
+    const limitEnded = target > current && plan.slice(Math.max(0, i - 1), i).some((s) => s.speedLimitKph !== undefined && s.speedLimitKph < target);
+    const hold = limitEnded ? minHold : ecoHold;
+    if (!mandatory && lengthM < hold && j < plan.length) continue;
     const gradePct = horizonM > 0 ? (rise / horizonM) * 100 : plan[i].gradePct;
     const action = target > current ? "subir" : "bajar";
     const announceAtM = Math.max(lastChangeM, changeAtM - leadFor(current, target));
@@ -121,8 +138,11 @@ export function buildSpeedCues(plan: SegmentPlan[], options: CueOptions = {}): S
       fromKph: current,
       targetKph: target,
       action,
-      reason: describeTerrain(gradePct),
-      voiceText: `${changeAtM - announceAtM >= 50 ? `En ${distanceText}, ` : ""}${action === "subir" ? "sube" : "baja"} a ${target}. ${describeTerrain(gradePct).replace(/^./, (c) => c.toUpperCase())}; mantén ${target} durante ${formatDistance(lengthM)}.`,
+      mandatory,
+      reason: mandatory ? `límite de ${limit} km/h` : describeTerrain(gradePct),
+      voiceText: mandatory
+        ? `${changeAtM - announceAtM >= 50 ? `En ${distanceText}, ` : ""}límite de ${limit}: baja a ${target}.`
+        : `${changeAtM - announceAtM >= 50 ? `En ${distanceText}, ` : ""}${action === "subir" ? "sube" : "baja"} a ${target}. ${describeTerrain(gradePct).replace(/^./, (c) => c.toUpperCase())}; mantén ${target} durante ${formatDistance(lengthM)}.`,
       version: CUES_VERSION,
     });
     current = target;

@@ -20,7 +20,14 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Término cuadrático de Willans (k₂·P²) en el modelo y en la calibración iterativa: subir más despacio pasa a tener valor cuando el motor pierde rendimiento a alta carga.
 - Catálogo de vehículos genéricos (utilitario gasolina, diésel, SUV, híbrido, eléctrico en kWh).
 - Análisis masivo (`lib/optimizer/batch.ts`, `scripts/batch-analysis.ts`) e informe sintético `docs/analysis/analisis-sintetico.md`.
+- `scripts/route-cues.ts`: plan y avisos de una ruta con PK y coordenadas (CSV y GeoJSON), a partir de los perfiles del importador.
+- Informe de las radiales A-1 a A-6 (`docs/analysis/radiales.md`).
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
+
+### Fixed
+
+- La velocidad de entrada se limita al límite del primer tramo (los perfiles reales empiezan en zonas a 80).
+- Los avisos por límite de velocidad se emiten siempre, sin filtros de espaciado: la consigna anunciada nunca supera el límite del tramo.
 
 ## [0.3.0] - 2026-09-14
 

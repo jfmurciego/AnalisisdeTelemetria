@@ -207,10 +207,12 @@ export function optimizeSpeedProfile(params: VehiclePhysicsParams, segments: Roa
   const cost: number[][] = Array.from({ length: n }, () => new Array<number>(s).fill(Infinity));
   const parent: number[][] = Array.from({ length: n }, () => new Array<number>(s).fill(-1));
 
+  // La velocidad de entrada no puede superar el límite del primer tramo.
+  const entryKph = band.entrySpeedKph === undefined ? undefined : Math.min(band.entrySpeedKph, range(segments[0]).max);
   const firstAllowed = allowed(segments[0]);
   for (let j = 0; j < s; j += 1) {
     if (!firstAllowed[j]) continue;
-    const entry = band.entrySpeedKph ?? grid[j];
+    const entry = entryKph ?? grid[j];
     if (!feasible(entry, grid[j], segments[0].lengthM, band)) continue;
     const boundary = band.entrySpeedKph === undefined ? kineticFuelCostEur(params, entry, objective) : 0;
     cost[0][j] = boundary + penalty(segments[0], grid[j]) + evaluate(params, segments[0], grid[j], entry, objective, env).costEur;
@@ -241,7 +243,7 @@ export function optimizeSpeedProfile(params: VehiclePhysicsParams, segments: Roa
 
   const planned = segments.map((segment, i) => {
     const speedKph = grid[indices[i]];
-    const entry = i === 0 ? band.entrySpeedKph ?? speedKph : grid[indices[i - 1]];
+    const entry = i === 0 ? entryKph ?? speedKph : grid[indices[i - 1]];
     const result = evaluate(params, segment, speedKph, entry, objective, env);
     return { ...segment, speedKph, timeS: result.timeS, fuelL: result.fuelL, regenJ: result.regenJ, brakeLossJ: result.brakeLossJ, costEur: result.costEur };
   });
@@ -274,7 +276,8 @@ export function optimizeWithTimeBudget(
     high *= 2;
     plan = run(high);
   }
-  for (let iteration = 0; iteration < 25; iteration += 1) {
+  // Precisión de 0,25 €/h en el valor del tiempo implícito: suficiente para consignas de 1 km/h.
+  for (let iteration = 0; iteration < 25 && high - low > 0.25; iteration += 1) {
     const mid = (low + high) / 2;
     const candidate = run(mid);
     if (candidate.totals.timeS <= budget) {
