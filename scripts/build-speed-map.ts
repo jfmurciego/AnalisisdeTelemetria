@@ -78,14 +78,22 @@ for (const id of routes) {
   const geo = parseGeo(await readFile(join(inDir, `${id}.profile.csv`), "utf8"));
   const parts = files.filter((f) => routeOf(f) === id).sort((a, b) => partOrder(a) - partOrder(b));
   const segments: RoadSegment[] = [];
+  const grade50: number[] = [];
   for (const part of parts) {
     const { points, rejectedRows } = parseRouteProfileCsv(await readFile(join(inDir, part), "utf8"));
     if (rejectedRows.length) console.warn(`${part}: ${rejectedRows.length} filas descartadas`);
     const pk = /-pk([\d.]+)\.optimizer\.csv$/.exec(part)?.[1];
     const offset = pk === undefined ? 0 : distanceAtPk(geo, Number(pk), segments.length ? segments[segments.length - 1].startM + segments[segments.length - 1].lengthM : 0);
-    for (const s of buildSegments(points, 200)) segments.push({ ...s, index: segments.length, startM: s.startM + offset });
+    const cells = buildSegments(points, 50);
+    for (const s of buildSegments(points, 200)) {
+      segments.push({ ...s, index: segments.length, startM: s.startM + offset });
+      // Cuatro celdas de 50 m por tramo de 200 m; si el último es más corto, se repite la última celda.
+      const inside = cells.filter((c) => c.startM >= s.startM - 1e-6 && c.startM < s.startM + s.lengthM - 1e-6);
+      for (let k = 0; k < 4; k += 1) grade50.push(Math.round((inside[Math.min(k, inside.length - 1)]?.gradePct ?? s.gradePct) * 10) / 10);
+    }
   }
   const layer = buildRouteLayer({ routeId: id, label: labels[road] ?? road.toUpperCase(), direction }, segments, geo, vehicles);
+  layer.grade50 = grade50;
   if (places.length) layer.places = snapPlaces(layer.lat, layer.lon, places);
   await writeFile(join(outDir, `${id}.json`), JSON.stringify(layer));
   console.log(`${id}: ${segments.length} tramos, ${((Date.now() - started) / 1000).toFixed(0)} s`);

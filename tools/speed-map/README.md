@@ -1,39 +1,94 @@
 # Consigna de crucero por tramo
 
-Página estática (Leaflet, sin teselas) para decidir qué velocidad marcar en el control de crucero en 27 autovías y autopistas, en ambos sentidos.
+Un mapa que te dice **a qué velocidad poner el control de crucero en cada tramo** de 27 autovías y autopistas españolas, en los dos sentidos, para gastar menos combustible sin llegar más tarde (o llegar antes sin gastar más).
 
-Todo se elige arriba: vía, sentido, desde, hasta, coche, **optimizar por** y margen.
+## Cómo se usa
 
-- **Optimizar por**
-  - *Consumo*: llegar a la misma hora que a velocidad fija (±0,5 s) gastando lo mínimo.
-  - *Tiempo*: no gastar más que a velocidad fija y llegar lo antes posible.
-  - *Coste €*: mínimo de `precio · energía + valor de la hora · tiempo`.
-- **Velocidad de referencia**: deslizador 80–150 km/h; consumo, tiempo, €, diferencia frente a velocidad fija, sweet spot y efecto de cada km/h se recalculan al momento en el navegador (`engine.js`).
-- **Consigna por bloque**: el subtramo se divide en bloques de terreno de al menos 1 km (media móvil de 1 km, siete clases de pendiente). Una programación dinámica elige la consigna de cada bloque dentro del margen (pasos de 2 km/h), cobrando la energía de cada cambio de velocidad, entrando y saliendo a la velocidad de referencia. Así subidas y bajadas se tratan con el mismo criterio: en subida se levanta el pie y en bajada se deja correr lo justo para recuperar el tiempo. Cada bloque se ajusta a mano con − y +.
-- **Mapa**: base vectorial clara (sin teselas) con costa, ríos, carreteras, provincias y municipios rotulados por población; los pueblos del tramo elegido se rotulan siempre. La red de 27 vías es clicable (cambia de vía). Un clic sobre el tramo, o cerca, abre su ficha (PK, municipio, cota, pendiente, límite, consigna) con *Empezar aquí* y *Terminar aquí*.
-- **Perfil de altitud** con la consigna superpuesta; al pasar el ratón se marca el punto en el mapa y un clic lleva al bloque.
-- **Modo navegador**: consigna actual grande, próximo cambio con distancia y motivo, aviso por voz (es-ES) con antelación de máx(500 m, 20 s) y "Marca X" al llegar. Simulación ×1–×120 o GPS (el visor de Claude bloquea la geolocalización; alojada como web funciona).
-- **Límites**: no restringen la consigna. Solo hay un aviso discreto y desactivable.
+1. **Arriba eliges** la vía, el sentido, desde dónde y hasta dónde (por ejemplo, Collado Villalba → La Bañeza), tu coche y qué quieres optimizar:
+   - **Consumo**: llegas a la misma hora que yendo siempre a la misma velocidad, gastando lo mínimo.
+   - **Tiempo**: gastas lo mismo y llegas lo antes posible.
+   - **Coste €**: el equilibrio entre combustible y tu tiempo, con el precio del litro y lo que vale para ti una hora.
+2. **Mueve la velocidad de referencia** (de 80 a 150 km/h). Al momento ves los litros, el tiempo, los euros y el *sweet spot*, la velocidad fija que menos te cuesta.
+3. **El mapa y la lista** te dan la consigna de cada tramo, con su pendiente, su PK y el pueblo más cercano. Cada consigna se puede subir o bajar a mano.
+4. **Pulsa en el mapa** sobre la carretera para ver la ficha de ese punto: PK, pueblo, cota, pendiente, límite y consigna. Desde ahí puedes empezar o terminar el recorrido.
+5. **Pulsa "Navegar"** y el mapa te va avisando, también por voz, antes de cada cambio de velocidad.
 
-## Motor (`engine.js`, v0.3.0)
+El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se puede quitar, cuando la consigna lo supera. La responsabilidad de la velocidad es siempre del conductor, y los avisos no sustituyen a las señales ni al tráfico.
 
-Port en JavaScript del modelo de `lib/model/vehicle-physics.ts` y de la programación dinámica de `lib/optimizer/speed-profile.ts`. `tests/speed-map-engine.test.ts` comprueba que da los mismos números que el código TypeScript y las propiedades del plan por bloques (mismo tiempo y no más energía en modo consumo; subida por debajo y bajada por encima de la referencia; sin frenazo final).
+## Qué hace por dentro, sin tecnicismos
 
-- Energía neta por tramo de 200 m: rodadura, pendiente, aerodinámica, energía cinética, Willans cuadrático y crédito de regeneración.
-- Sweet spot: `argmin_v precio · E_neta(v) + VdT · t(v) / 3600` a velocidad fija.
+1. **La carretera se trocea según su forma.** Tenemos la altura de la carretera cada 25 metros, del Instituto Geográfico Nacional. Se mira cada trozo de 50 metros y se juntan los trozos seguidos con la misma pendiente. Así, una recta larga es un solo tramo y cada cambio de rasante abre uno nuevo. Ningún tramo pasa de 2 km.
+2. **Se calcula cuánto gasta el coche en cada tramo a cada velocidad.** Se tiene en cuenta el rozamiento de las ruedas, la cuesta, el aire (que cuenta más cuanto más rápido vas) y lo que cuesta acelerar.
+3. **Se busca la mejor combinación de velocidades.** Un método de optimización clásico prueba todas las combinaciones posibles con cambios suaves de velocidad y se queda con la que gasta menos para el objetivo elegido. Se usa el mismo método que los camiones con "crucero predictivo".
+4. **Se agrupan las velocidades en consignas que se puedan seguir.** Los tramos seguidos con la misma velocidad forman una consigna, y ninguna dura menos de 300 m (unos 9 segundos).
 
-Hallazgo: con estos coches la pendiente mueve poco el óptimo (unos 3–4 km/h menos en subidas fuertes y 6–10 km/h más en bajadas fuertes) y el ahorro a igualdad de tiempo es pequeño (0,1–0,4 %). La palanca grande es la velocidad de referencia.
+## Qué esperar (y por qué)
 
-## Perfil "Tu Kia" (ajustado)
+- **En bajadas fuertes** (más del 3–4 % yendo a 120), la cuesta empuja más de lo que frena el aire. A velocidad fija, el coche tendría que frenar y esa energía se pierde. Compensa dejarlo correr y llegar a la bajada algo más despacio.
+- **En subidas fuertes**, cuando el motor tiene que dar mucha potencia (más de unos 40 kW en las ruedas), rinde peor. Compensa aflojar.
+- **En llano y en pendientes suaves** casi no compensa variar. Ir más rápido en un sitio para ir más despacio en otro gasta más por el aire.
+- **Ahorro típico a la misma hora de llegada**: alrededor de un 0,5 % en la meseta (Collado Villalba → La Bañeza) y entre un 4 y un 6 % en puertos como Manzanal y Piedrafita (La Bañeza → Becerreá). Lo que de verdad mueve el consumo es la velocidad de referencia: ir a 115 en vez de 120 ahorra cerca de un 5 % y cuesta unos 6 minutos en 265 km.
 
-Ajuste por mínimos cuadrados ponderados por km de la curva consumo–velocidad (bins de 5 km/h, 90–150 km/h) de dos pasadas privadas de Car Scanner (424 km en ventanas estables). Las pasadas no traen posición GPS continua, así que no hay pendiente: el ajuste supone que se compensa en recorridos largos. Parámetros: m 1.600 kg, CdA 0,57 m², Crr 0,009, η 0,30, P_base 3,9 kW (en el tope de la búsqueda), k₂ 3·10⁻⁶. RMSE 0,36 L/100 km. Los CSV no entran en Git.
+## Tu coche ("Tu Kia")
 
-## Generar los datos
+El perfil "Tu Kia" se ha ajustado con tus pasadas de Car Scanner. Esas pasadas no guardaron posición GPS continua. La de Benavente a Madrid se ha colocado sobre el perfil de la A-6 haciendo coincidir el consumo medido con el que predice la cuesta. Encaja bien: la correlación es de 0,78, y baja a 0,26–0,41 si se desplaza 5–20 km. De ahí salen tres cosas:
+
+- En bajadas de más del 2 % el motor se apaga: el consumo es 0.
+- Con el motor en marcha, el consumo crece en línea recta con la potencia hasta 40 kW en las ruedas. Por encima apenas hay datos, así que el "codo" de rendimiento a partir de 40 kW es un **supuesto**.
+- La recarga de la batería en las bajadas no se descuenta del consumo, porque la batería de un híbrido es pequeña y se llena pronto.
+
+El resto de coches son perfiles genéricos.
+
+## Fuentes de datos
+
+- Trazado: © colaboradores de OpenStreetMap (ODbL).
+- Altura: IGN MDT25 (CC BY 4.0).
+- Mapa base: Natural Earth.
+- Municipios: es-atlas (IGN), con la población del padrón del INE.
+
+---
+
+## Apéndice técnico
+
+**Motor** (`engine.js`, v0.4.0). Es un port en JavaScript de `lib/model/vehicle-physics.ts` y del optimizador de `lib/optimizer/speed-profile.ts`. `tests/speed-map-engine.test.ts` comprueba que da los mismos números que el código TypeScript:
+- energía por tramo;
+- programación dinámica;
+- segmentación por rasante (`buildAdaptiveSegments` frente a `rasanteSegments`).
+
+**Modelo del coche**. El combustible de un tramo se calcula así:
+
+```
+(E⁺/η + k₂·P²·t + c·max(P − P_codo, 0)·t/η + P_base·t) / PCI
+```
+
+- `E⁺` es la energía positiva en rueda: rodadura, pendiente, aire y cambio de energía cinética.
+- La regeneración solo se descuenta en el eléctrico.
+
+**Planificador** (`blockPlan`):
+1. Celdas de 50 m (`grade50` en la capa de datos).
+2. Tramos por rasante: tolerancia de 0,75 puntos, máximo 2 km, se corta si cambia el límite.
+3. Programación dinámica por tramo de rasante:
+   - rejilla de 1 km/h en [V − margen, V + margen];
+   - aceleración ≤ 0,4 m/s² y deceleración ≤ 0,5 m/s²;
+   - se entra y se sale a V;
+   - penalización de 0,0005 L por cambio de consigna.
+4. λ se ajusta por bisección según el modo. Se guarda el mejor plan factible de todos los probados, con la velocidad fija como candidato.
+5. Las consignas de menos de 300 m se unen a la vecina más parecida.
+
+El cambio de velocidad se cobra repartido a lo largo del tramo de rasante, igual en la optimización que en la evaluación.
+
+**Generar los datos**:
 
 ```bash
 node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> tools/speed-map/data --places municipios.json
 ```
 
-Escribe por vía y sentido la geometría por tramo de 200 m, cota, pendiente, límite y municipios cercanos (≤ 5 km) con su población, más `index.json`. `municipios.json` es `[[nombre, lat, lon, población], ...]` (centroides de `es-atlas`, IGN; población del padrón continuo del INE, tablas 2854–2907). El mapa base `data/basemap.json` (tierra, carreteras y ríos de Natural Earth; municipios de ≥ 3.000 habitantes) y `data/provincias.json` se generan aparte con los mismos orígenes. Las vías importadas en trozos (`.partN-pk<PK>`) se recolocan sobre la distancia del perfil y el hueco no se dibuja. `--plans` añade los planes precalculados de la versión anterior. Los datos derivados no se versionan.
-
-Resultados orientativos: perfiles de vehículo supuestos o ajustados sin pendiente. La responsabilidad de la velocidad es del conductor.
+- Por cada vía y sentido escribe:
+  - geometría, cota y PK cada 200 m;
+  - `grade50`: cuatro pendientes de 50 m por cada tramo de 200 m;
+  - límite;
+  - municipios cercanos (≤ 5 km) con su población;
+  - `index.json`.
+- `municipios.json` es `[[nombre, lat, lon, población], ...]`.
+- El mapa base `data/basemap.json` y `data/provincias.json` se generan aparte con los mismos orígenes.
+- Los datos derivados y las trazas de Car Scanner no se versionan.

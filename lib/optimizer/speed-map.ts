@@ -135,6 +135,8 @@ export interface MapRouteLayer {
   /** Cota en cada estación, m (null si el perfil no la trae). */
   elev?: (number | null)[];
   grade: number[];
+  /** Pendiente fina: 4 celdas de 50 m por tramo de 200 m (`grade.length · 4`), %, 0,1. Para segmentar por rasante. */
+  grade50?: number[];
   limit: [number | null, number][];
   vehicles: MapVehicleLayer[];
   /** Localidades junto a la vía: [nombre, índice de estación, población], ordenadas por recorrido. */

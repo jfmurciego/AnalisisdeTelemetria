@@ -129,7 +129,7 @@ footer p{margin:0 0 8px;max-width:110ch}
 <div><label for="to">Hasta</label><select id="to"></select></div>
 <div><label for="veh">Coche</label><select id="veh"></select></div>
 <div><span class="lbl">Optimizar por</span><div class="seg" id="mode"></div></div>
-<div><label for="band">Margen</label><select id="band"><option value="5">±5</option><option value="10">±10</option><option value="15">±15</option></select></div>
+<div><label for="band">Margen</label><select id="band"><option value="5">±5</option><option value="10">±10</option><option value="15">±15</option><option value="20">±20</option></select></div>
 </div>
 <div class="modeinfo" id="modeInfo"></div>
 </div></header>
@@ -174,7 +174,7 @@ footer p{margin:0 0 8px;max-width:110ch}
 </aside>
 </div>
 <div class="profile"><div class="wrap">
-<div class="hd"><h3 id="profTitle">Perfil del tramo</h3><span class="muted">Pasa el ratón para ver cota, pendiente y consigna. Pulsa para ir al bloque.</span></div>
+<div class="hd"><h3 id="profTitle">Perfil del tramo</h3><span class="muted">Pasa el ratón para ver cota, pendiente y consigna. Pulsa para ir a la consigna.</span></div>
 <svg id="prof" role="img" aria-label="Perfil de altura y consignas"></svg>
 </div></div>
 <section><div class="wrap">
@@ -187,10 +187,10 @@ footer p{margin:0 0 8px;max-width:110ch}
 <svg id="chart" role="img" aria-label="Coste, consumo y tiempo según la velocidad"></svg>
 </div></section>
 <footer><div class="wrap">
-<p><b>Cómo se calcula.</b> Modelo físico del proyecto (rodadura, pendiente, aerodinámica, Willans cuadrático y regeneración híbrida) sobre tramos de 200 m, calculado en tu navegador. El tramo se divide en bloques de terreno de al menos 1 km (siete clases de pendiente media) y un optimizador por programación dinámica elige una consigna por bloque dentro del margen, en pasos de 2 km/h, cobrando la energía de cada cambio de velocidad. <b>Consumo</b>: llegar a la misma hora que a velocidad fija gastando lo mínimo. <b>Tiempo</b>: gastar lo mismo que a velocidad fija llegando lo antes posible. <b>Coste €</b>: mínimo de combustible más tiempo valorado con tu precio y tu hora.</p>
-<p><b>Qué esperar.</b> Con estos coches la pendiente mueve poco el óptimo: unos 3–4 km/h menos en subidas fuertes y 6–10 km/h más en bajadas fuertes, porque bajando el empuje lo pone la gravedad. La palanca grande es la velocidad de referencia: cada km/h cuenta en todo el tramo.</p>
+<p><b>Cómo se calcula.</b> El perfil de la carretera (un punto cada 25 m, cota del IGN) se corta en celdas de 50 m. Las celdas seguidas con la misma pendiente (±0,75 puntos) se unen en un <b>tramo de rasante</b>, de hasta 2 km: una recta larga es un tramo y cada cambio de rasante abre otro. Un optimizador (programación dinámica) elige una velocidad por tramo de rasante dentro del margen, en pasos de 1 km/h, con aceleraciones suaves y cobrando la energía de cada cambio. Los tramos seguidos con la misma velocidad forman una <b>consigna</b>; ninguna dura menos de 300 m. <b>Consumo</b>: llegar a la misma hora que a velocidad fija gastando lo mínimo. <b>Tiempo</b>: gastar lo mismo llegando antes. <b>Coste €</b>: mínimo de combustible más tiempo valorado con tu precio y tu hora.</p>
+<p><b>Qué esperar.</b> Dos efectos mueven la consigna. En <b>bajadas fuertes</b> (más del 3–4 % a 120) la gravedad empuja más de lo que frena el aire: a velocidad fija el coche tendría que frenar y esa energía se pierde, así que compensa dejarlo correr y llegar algo más despacio arriba. En <b>subidas fuertes</b>, por encima de unos 40 kW en rueda el motor rinde peor (codo de alta carga), así que compensa aflojar. En llano y pendientes suaves casi no compensa variar: la palanca grande sigue siendo la velocidad de referencia. Ahorro típico a igual hora: 0,5 % en la meseta, 4–6 % en puertos como Manzanal y Piedrafita.</p>
 <p><b>Límites.</b> La consigna no se recorta al límite legal; solo hay un aviso discreto y desactivable. La responsabilidad de la velocidad es del conductor. Los avisos son orientativos y no sustituyen a la señalización ni al tráfico.</p>
-<p><b>Datos.</b> "Tu Kia": ajustado a la curva consumo–velocidad de tus pasadas (424 km estables, sin pendiente porque el GPS no registró posición continua); el resto de coches son genéricos. Geometría © OpenStreetMap contributors (ODbL); altimetría IGN MDT25 (CC BY 4.0); mapa base Natural Earth; municipios es-atlas (IGN) con padrón INE. Motor v<span id="ver"></span>.</p>
+<p><b>Datos.</b> "Tu Kia": ajustado a tus pasadas de Car Scanner. La de Benavente a Madrid se ha colocado sobre el perfil de la A-6 (correlación 0,78) y muestra el motor apagado en bajadas y un consumo lineal con la potencia hasta 40 kW; por encima no hay datos y el codo es un supuesto. La regeneración no se descuenta en híbridos (la batería es pequeña). El resto de coches son genéricos. Geometría © OpenStreetMap contributors (ODbL); altimetría IGN MDT25 (CC BY 4.0); mapa base Natural Earth; municipios es-atlas (IGN) con padrón INE. Motor v<span id="ver"></span>.</p>
 </div></footer>
 <div id="toast" hidden></div>
 
@@ -281,7 +281,16 @@ function drawLabels(){
 map.on('zoomend moveend',()=>{declutter();drawLabels()});
 
 /* ---------- Datos de vías ---------- */
-async function load(id){if(cache[id])return cache[id];const d=await (await fetch('data/'+id+'.json')).json();d._lim=rld(d.limit);d.n=d.grade.length;return cache[id]=d}
+async function load(id){if(cache[id])return cache[id];const d=await (await fetch('data/'+id+'.json')).json();d._lim=rld(d.limit);if(d.grade50)fine(d);d.n=d.grade.length;return cache[id]=d}
+// Pasa la capa de 200 m a celdas de 50 m: la pendiente fina viene en grade50 y la geometría se interpola.
+function fine(d){
+  const k=4,n=d.grade.length,lerp=(a,i,f)=>a[i]==null||a[i+1]==null?(a[i]??a[i+1]??null):a[i]+(a[i+1]-a[i])*f;
+  const lat=[],lon=[],pk=[],elev=[],lim=[];
+  for(let i=0;i<n;i++)for(let j=0;j<k;j++){const f=j/k;lat.push(lerp(d.lat,i,f));lon.push(lerp(d.lon,i,f));pk.push(lerp(d.pk,i,f));elev.push(d.elev?lerp(d.elev,i,f):null);lim.push(d._lim[i])}
+  lat.push(d.lat[n]);lon.push(d.lon[n]);pk.push(d.pk[n]);elev.push(d.elev?.[n]??null);
+  Object.assign(d,{lat,lon,pk,elev,_lim:lim,grade:d.grade50,segmentLengthM:d.segmentLengthM/k});
+  if(d.places)d.places=d.places.map(([nm,i,pp])=>[nm,i*k,pp]);
+}
 const far=(d,k)=>Math.abs(d.lat[k+1]-d.lat[k])+Math.abs(d.lon[k+1]-d.lon[k])>0.02;
 const chains=(d,a,b)=>{const cs=[[]];for(let k=a;k<=b;k++){cs[cs.length-1].push([d.lat[k],d.lon[k]]);if(k<b&&far(d,k))cs.push([])}return cs};
 function drawNetwork(){
@@ -300,7 +309,7 @@ function drawNetwork(){
 
 /* ---------- Selección ---------- */
 const pkTxt=(d,i)=>d.pk[i]==null?'':' · PK '+fmt(d.pk[i],0);
-const placeAt=(d,i)=>{let best=null,bd=1e9;for(const p of d.places||[]){const x=Math.abs(p[1]-i);if(x<bd){bd=x;best=p}}return best&&bd<=40?best[0]:null};
+const placeAt=(d,i)=>{let best=null,bd=1e9;for(const p of d.places||[]){const x=Math.abs(p[1]-i);if(x<bd){bd=x;best=p}}return best&&bd*d.segmentLengthM<=8000?best[0]:null};
 function fillSubSelects(){
   const d=cur,places=(d.places||[]).filter(p=>p[1]>0&&p[1]<d.n&&(p[2]>=1500||!p[2]));
   const opt=(i,name)=>`<option value="${i}">${esc(name)}${pkTxt(d,i)}</option>`;
@@ -310,7 +319,7 @@ function fillSubSelects(){
   $('to').innerHTML=plus(S.b).filter(x=>x[0]>0).sort((x,y)=>x[0]-y[0]).map(x=>opt(...x)).join('');
   $('from').value=S.a;$('to').value=S.b;
 }
-const setRange=(a,b)=>{S.a=Math.max(0,Math.min(a,cur.n-5));S.b=Math.min(cur.n,Math.max(b,S.a+5));S.ov={};fillSubSelects();compute(true)};
+const setRange=(a,b)=>{const mn=Math.ceil(1000/cur.segmentLengthM);S.a=Math.max(0,Math.min(a,cur.n-mn));S.b=Math.min(cur.n,Math.max(b,S.a+mn));S.ov={};fillSubSelects();compute(true)};
 $('from').onchange=e=>{const a=+e.target.value;setRange(a,S.b<=a+5?cur.n:S.b)};
 $('to').onchange=e=>{const b=+e.target.value;setRange(S.a>=b-5?0:S.a,b)};
 async function selectRoad(fit){
@@ -329,7 +338,7 @@ function pressAll(){
 /* ---------- Cálculo ---------- */
 function compute(fit){
   if(!cur)return;
-  const p=veh(),segs=[];for(let i=S.a;i<S.b;i++)segs.push({len:cur.segmentLengthM,grade:cur.grade[i]});
+  const p=veh(),segs=[];for(let i=S.a;i<S.b;i++)segs.push({len:cur.segmentLengthM,grade:cur.grade[i],limit:cur._lim[i]??null});
   if(S.price==null){S.price=p.price;$('price').value=p.price}
   $('unit').textContent='€/'+p.energyUnit;
   const plan=E.blockPlan(p,segs,S.v,{mode:S.mode,below:S.band,above:S.band,price:S.price,vot:S.vot,overrides:S.ov});
@@ -405,13 +414,17 @@ $('pickA').onclick=()=>{S.pick=S.pick==='a'?null:'a';pressPick();if(S.pick)toast
 $('pickB').onclick=()=>{S.pick=S.pick==='b'?null:'b';pressPick();if(S.pick)toast('Pulsa en la vía donde termina el tramo')};
 
 /* ---------- Ficha de bloques ---------- */
-function blockTitle(b){const g=Math.abs(b.gradePct);return `${E.CLASS_LABEL[b.cls].replace(/^./,c=>c.toUpperCase())} <span class="d">· ${fmt(b.lengthM/1000,1)} km${b.cls?` al ${fmt(g,1)} %`:''}${b.climbM>=15&&b.gradePct>0?` (+${fmt(b.climbM,0)} m)`:''}</span>`}
+function blockTitle(b){
+  const g=b.gradePct,wavy=!b.cls&&b.rasantes>1&&(b.climbM+b.descentM)>0.012*b.lengthM;
+  const lab=wavy?'Ondulado':E.CLASS_LABEL[b.cls].replace(/^./,c=>c.toUpperCase());
+  const rel=[b.climbM>=10?`+${fmt(b.climbM,0)} m`:'',b.descentM>=10?`−${fmt(b.descentM,0)} m`:''].filter(Boolean).join(' / ');
+  return `${lab} <span class="d">· ${fmt(b.lengthM/1000,1)} km${b.cls?` al ${fmt(Math.abs(g),1)} %`:''}${rel?` (${rel})`:''}${b.rasantes>1?` · ${b.rasantes} rasantes`:''}</span>`}
 function renderBlocks(){
   const d=cur,{plan,p}=R0,u=p.energyUnit,fx=plan.fixed,t=plan.tot;
   const name=s=>(s.selectedOptions[0]?.textContent||'').replace(/ · PK.*/,'');
   $('subTitle').textContent=`${short(S.road)} · ${name($('from'))} → ${name($('to'))}`;
   const nCh=plan.blocks.filter((b,i)=>i&&b.kph!==plan.blocks[i-1].kph).length;
-  $('planNote').textContent=`${plan.blocks.length} bloques, ${nCh} cambios de consigna. ${MODES.find(m=>m[0]===S.mode)[1]}: ${sgn(t.energy-fx.energy,2)} ${u} y ${sgn((t.time-fx.time)/60,1)} min frente a ${S.v} fijo.`;
+  $('planNote').textContent=`${plan.rasantes} tramos de rasante, ${plan.blocks.length} consignas. ${MODES.find(m=>m[0]===S.mode)[1]}: ${sgn(t.energy-fx.energy,2)} ${u} y ${sgn((t.time-fx.time)/60,1)} min frente a ${S.v} fijo.`;
   $('reset').hidden=!Object.values(S.ov).some(Boolean);
   $('blocks').innerHTML=plan.blocks.map((b,bi)=>{
     const i0=S.a+b.from,i1=S.a+b.to,c=dcol(b.kph-S.v);
@@ -538,7 +551,7 @@ function startGps(){
   if(!navigator.geolocation){gpsFail();return}
   try{NAV.watch=navigator.geolocation.watchPosition(pos=>{
     const ll={lat:pos.coords.latitude,lng:pos.coords.longitude};
-    const lo=NAV.gpsIdx==null?S.a:Math.max(S.a,NAV.gpsIdx-25),hi=NAV.gpsIdx==null?S.b:Math.min(S.b,NAV.gpsIdx+60);
+    const lo=NAV.gpsIdx==null?S.a:Math.max(S.a,NAV.gpsIdx-Math.round(5000/cur.segmentLengthM)),hi=NAV.gpsIdx==null?S.b:Math.min(S.b,NAV.gpsIdx+Math.round(12000/cur.segmentLengthM));
     const i=nearestIdx(cur,ll,lo,hi);NAV.gpsIdx=i;NAV.d=(i-S.a)*cur.segmentLengthM;$('navWarn').textContent='';
   },gpsFail,{enableHighAccuracy:true,maximumAge:1000})}catch{gpsFail()}
 }

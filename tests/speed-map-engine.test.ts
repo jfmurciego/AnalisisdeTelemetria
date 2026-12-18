@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { batteryToFuelL, segmentEnergy } from "../lib/model/vehicle-physics.ts";
-import { buildSegments, optimizeSpeedProfile } from "../lib/optimizer/speed-profile.ts";
+import { buildAdaptiveSegments, buildSegments, optimizeSpeedProfile } from "../lib/optimizer/speed-profile.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 import * as engine from "../tools/speed-map/engine.js";
 
@@ -56,7 +56,7 @@ test("block plan (consumo): same arrival time, no more energy, slower on the cli
   assert.ok(plan.speeds[37] < 120, "subida: por debajo de la referencia");
   assert.ok(plan.speeds[87] > 120, "bajada: por encima, sin recorte por límite");
   assert.ok(plan.speeds[plan.speeds.length - 1] >= 118, "no se frena al final para cobrarse la energía cinética");
-  for (const b of plan.blocks) assert.ok(b.lengthM >= 1000);
+  for (const b of plan.blocks) assert.ok(b.lengthM >= 300, "ninguna consigna de menos de 300 m");
   const total = plan.blocks.reduce((a: number, b: { energy: number }) => a + b.energy, 0);
   assert.ok(Math.abs(total - plan.tot.energy) < 1e-9, "la suma por bloques cuadra con el total");
 });
@@ -83,4 +83,29 @@ test("sweep and sweet spot", () => {
   const mid = engine.sweetSpot(rows, 1.55, 15).kph;
   assert.ok(mid > 80 && mid < 150);
   assert.ok(engine.sweetSpot(rows, 1.55, 40).kph > mid);
+});
+
+test("rasante segments reproduce buildAdaptiveSegments from 50 m cells", async () => {
+  const { points } = parseRouteProfileCsv(await readFile(new URL("./fixtures/route-profile.synthetic.csv", import.meta.url), "utf8"));
+  const ts = buildAdaptiveSegments(points);
+  const cells = buildSegments(points, 50).map((c) => ({ len: c.lengthM, grade: c.gradePct, limit: c.speedLimitKph ?? null }));
+  const js = engine.rasanteSegments(cells);
+  assert.equal(js.length, ts.length);
+  js.forEach((g: { len: number; grade: number }, i: number) => {
+    assert.ok(Math.abs(g.len - ts[i].lengthM) < 1e-6);
+    assert.ok(Math.abs(g.grade - ts[i].gradePct) < 1e-9);
+  });
+});
+
+test("a 400 m crest gets its own rasante and its own setpoint is possible", () => {
+  const cells = [
+    ...Array.from({ length: 40 }, () => ({ len: 50, grade: 0 })),
+    ...Array.from({ length: 8 }, () => ({ len: 50, grade: 4 })),
+    ...Array.from({ length: 8 }, () => ({ len: 50, grade: -4 })),
+    ...Array.from({ length: 40 }, () => ({ len: 50, grade: 0 })),
+  ];
+  const segs = engine.rasanteSegments(cells);
+  assert.deepEqual(segs.map((g: { from: number; to: number }) => [g.from, g.to]), [[0, 40], [40, 48], [48, 56], [56, 96]]);
+  const plan = engine.blockPlan(engine.VEHICLES[0], cells, 120, { mode: "consumo" });
+  assert.ok(plan.tot.energy <= plan.fixed.energy + 1e-9 && plan.tot.time <= plan.fixed.time + 0.5);
 });
