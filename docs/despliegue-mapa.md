@@ -12,7 +12,7 @@ Los datos derivados no se versionan. Viajan en un paquete aparte (`speed-map-dat
 
 1. **Subir el paquete de datos.**
    1. Crea una release (por ejemplo `mapa-v0.5`).
-   2. Adjunta `speed-map-data-v0.5.tar.gz`. La última versión está en la carpeta del proyecto `mapa-consignas/`.
+   2. Adjunta `speed-map-data-v0.6.tar.gz`. La última versión está en la carpeta del proyecto `mapa-consignas/`.
    3. Copia la URL del asset.
 2. **Activar Pages.** En Settings → Pages → Build and deployment, elige "Source: GitHub Actions".
 3. **Lanzar la publicación.**
