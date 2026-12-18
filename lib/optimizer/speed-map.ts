@@ -29,12 +29,14 @@ export interface GeoProfilePoint {
   latitude: number;
   longitude: number;
   pkKm?: number;
+  elevationM?: number;
 }
 
 export interface Located {
   lat: number;
   lon: number;
   pk?: number;
+  elevation?: number;
 }
 
 /** Interpolación lineal de coordenadas y PK a lo largo del perfil (búsqueda binaria). */
@@ -53,7 +55,8 @@ export function locator(points: GeoProfilePoint[]): (distanceM: number) => Locat
     const b = pts[hi];
     const f = b.distanceM > a.distanceM ? Math.min(1, Math.max(0, (m - a.distanceM) / (b.distanceM - a.distanceM))) : 0;
     const pk = a.pkKm !== undefined && b.pkKm !== undefined && Number.isFinite(a.pkKm) && Number.isFinite(b.pkKm) ? a.pkKm + f * (b.pkKm - a.pkKm) : undefined;
-    return { lat: a.latitude + f * (b.latitude - a.latitude), lon: a.longitude + f * (b.longitude - a.longitude), pk };
+    const elevation = a.elevationM !== undefined && b.elevationM !== undefined && Number.isFinite(a.elevationM) && Number.isFinite(b.elevationM) ? a.elevationM + f * (b.elevationM - a.elevationM) : undefined;
+    return { lat: a.latitude + f * (b.latitude - a.latitude), lon: a.longitude + f * (b.longitude - a.longitude), pk, ...(elevation === undefined ? {} : { elevation }) };
   };
 }
 
@@ -129,11 +132,13 @@ export interface MapRouteLayer {
   lat: number[];
   lon: number[];
   pk: (number | null)[];
+  /** Cota en cada estación, m (null si el perfil no la trae). */
+  elev?: (number | null)[];
   grade: number[];
   limit: [number | null, number][];
   vehicles: MapVehicleLayer[];
-  /** Localidades junto a la vía: [nombre, índice de estación], ordenadas por recorrido. */
-  places?: [string, number][];
+  /** Localidades junto a la vía: [nombre, índice de estación, población], ordenadas por recorrido. */
+  places?: [string, number, number][];
   band: { setKph: number; marginKph: number };
   version: string;
 }
@@ -161,13 +166,13 @@ export function segmentIndexAt(segments: { startM: number }[], distanceM: number
  * Localidades a menos de `radiusM` de la vía (distancia equirectangular al punto
  * de estación más cercano). Cada nombre aparece una vez, en su estación más cercana.
  */
-export function snapPlaces(lat: number[], lon: number[], places: [string, number, number][], radiusM = 5000): [string, number][] {
-  const out: [string, number, number][] = [];
+export function snapPlaces(lat: number[], lon: number[], places: [string, number, number, number?][], radiusM = 5000): [string, number, number][] {
+  const out: [string, number, number, number][] = [];
   const minLat = Math.min(...lat) - 0.1;
   const maxLat = Math.max(...lat) + 0.1;
   const minLon = Math.min(...lon) - 0.1;
   const maxLon = Math.max(...lon) + 0.1;
-  for (const [name, plat, plon] of places) {
+  for (const [name, plat, plon, population] of places) {
     if (plat < minLat || plat > maxLat || plon < minLon || plon > maxLon) continue;
     const kx = 111_320 * Math.cos((plat * Math.PI) / 180);
     let best = -1;
@@ -181,9 +186,9 @@ export function snapPlaces(lat: number[], lon: number[], places: [string, number
         best = i;
       }
     }
-    if (best >= 0) out.push([name, best, bestD]);
+    if (best >= 0) out.push([name, best, bestD, population ?? 0]);
   }
-  return out.sort((a, b) => a[1] - b[1]).map(([name, index]) => [name, index]);
+  return out.sort((a, b) => a[1] - b[1]).map(([name, index, , population]) => [name, index, population]);
 }
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -232,6 +237,7 @@ export function buildRouteLayer(
     lat: stations.map((s) => round(s.lat, 5)),
     lon: stations.map((s) => round(s.lon, 5)),
     pk: stations.map((s) => (s.pk === undefined ? null : round(s.pk, 1))),
+    elev: stations.map((s) => (s.elevation === undefined ? null : Math.round(s.elevation))),
     grade: segments.map((s) => round(s.gradePct, 1)),
     limit: runLengthEncode(segments.map((s) => s.speedLimitKph)),
     vehicles: layers,

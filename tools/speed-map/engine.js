@@ -7,7 +7,7 @@
 // limita por el límite legal del tramo. El conductor elige; el límite solo se usa
 // para avisar, si lo pide.
 
-export const ENGINE_VERSION = "0.2.0";
+export const ENGINE_VERSION = "0.3.0";
 const G = 9.80665;
 const RHO = 1.2;
 const GASOLINE = 32.0e6;
@@ -100,90 +100,6 @@ export function optimize(p, segs, minKph, maxKph, lambdaPerH, accel = 0.4, decel
   return idx.map((j) => grid[j]);
 }
 
-/**
- * Consignas por tramo que tardan lo mismo que ir a `kph` fijo, gastando lo mínimo:
- * bisección del valor del tiempo λ (unidades de energía por hora).
- */
-export function sameTimePlan(p, segs, kph, below = 12, above = 8) {
-  const target = evaluate(p, segs, constantSpeeds(segs, kph)).time;
-  const lo = Math.max(30, kph - below);
-  const hi = kph + above;
-  let a = 0;
-  let b = 2;
-  let plan = optimize(p, segs, lo, hi, b);
-  while (evaluate(p, segs, plan).time > target && b < 400) {
-    a = b;
-    b *= 2;
-    plan = optimize(p, segs, lo, hi, b);
-  }
-  for (let it = 0; it < 10 && b - a > 0.02; it += 1) {
-    const m = (a + b) / 2;
-    const cand = optimize(p, segs, lo, hi, m);
-    if (evaluate(p, segs, cand).time <= target) {
-      b = m;
-      plan = cand;
-    } else a = m;
-  }
-  return plan;
-}
-
-/**
- * Agrupa consignas en bloques que un conductor puede seguir: mediana móvil,
- * tramos de al menos `minLenM` y cambios de al menos `minChange` km/h.
- * Devuelve bloques {from, to (exclusivo), kph} y la consigna expandida.
- */
-export function groupSetpoints(segs, speeds, minLenM = 1000, minChange = 3) {
-  const n = speeds.length;
-  const half = 2;
-  const med = speeds.map((_, i) => {
-    const w = speeds.slice(Math.max(0, i - half), Math.min(n, i + half + 1)).sort((x, y) => x - y);
-    return w[w.length >> 1];
-  });
-  let blocks = [];
-  for (let i = 0; i < n; i += 1) {
-    const last = blocks[blocks.length - 1];
-    if (last && Math.abs(med[i] - last.ref) < minChange) last.to = i + 1;
-    else blocks.push({ from: i, to: i + 1, ref: med[i] });
-  }
-  const len = (b) => segs.slice(b.from, b.to).reduce((a, x) => a + x.len, 0);
-  // Fusiona bloques cortos con el vecino de consigna más parecida.
-  let changed = true;
-  while (changed && blocks.length > 1) {
-    changed = false;
-    let shortest = -1;
-    for (let i = 0; i < blocks.length; i += 1) if (len(blocks[i]) < minLenM && (shortest < 0 || len(blocks[i]) < len(blocks[shortest]))) shortest = i;
-    if (shortest < 0) break;
-    const b = blocks[shortest];
-    const left = blocks[shortest - 1];
-    const right = blocks[shortest + 1];
-    const into = !left ? right : !right ? left : Math.abs(left.ref - b.ref) <= Math.abs(right.ref - b.ref) ? left : right;
-    into.from = Math.min(into.from, b.from);
-    into.to = Math.max(into.to, b.to);
-    blocks.splice(shortest, 1);
-    changed = true;
-  }
-  // Consigna del bloque: media ponderada por longitud del plan, redondeada.
-  blocks = blocks.map((b) => {
-    let w = 0;
-    let sum = 0;
-    for (let i = b.from; i < b.to; i += 1) {
-      w += segs[i].len;
-      sum += speeds[i] * segs[i].len;
-    }
-    return { from: b.from, to: b.to, kph: Math.round(sum / w) };
-  });
-  // Une bloques contiguos que hayan quedado con la misma consigna.
-  const merged = [];
-  for (const b of blocks) {
-    const last = merged[merged.length - 1];
-    if (last && last.kph === b.kph) last.to = b.to;
-    else merged.push({ ...b });
-  }
-  const expanded = new Array(n);
-  for (const b of merged) for (let i = b.from; i < b.to; i += 1) expanded[i] = b.kph;
-  return { blocks: merged, speeds: expanded };
-}
-
 /** Barrido de consigna fija: energía y tiempo por km/h. */
 export function sweep(p, segs, fromKph, toKph) {
   const rows = [];
@@ -196,11 +112,24 @@ export function sweetSpot(rows, price, vot) {
   return rows.reduce((best, r) => (price * r.energy + (vot * r.time) / 3600 < price * best.energy + (vot * best.time) / 3600 ? r : best));
 }
 
-/** Clase de terreno de una pendiente media (%): bajada fuerte, bajada, llano, subida, subida fuerte. */
-export const terrainClass = (g) => (g <= -3.5 ? -2 : g <= -1.5 ? -1 : g < 1.5 ? 0 : g < 3.5 ? 1 : 2);
+// ---------------------------------------------------------------------------
+// Optimizador por bloques de terreno (v0.3.0)
+//
+// La variable de decisión es una consigna entera por bloque de terreno (≥ 1 km),
+// no por tramo de 200 m: el plan sale ya agrupado y se puede seguir con el crucero.
+// Coste de un plan: Σ E_neta + λ · Σ t / 3600 (+ penalización por cambio de consigna).
+//   consumo → mínima energía llegando a la misma hora que a velocidad fija V
+//   tiempo  → mínimo tiempo gastando lo mismo que a velocidad fija V
+//   coste   → mínimo precio·E + VdT·t (λ = VdT / precio), dentro de la banda
+// La banda de consigna es [V − abajo, V + arriba]; nunca se recorta por el límite legal.
+// La energía cinética de cada cambio se cobra en el primer tramo del bloque.
 
-/** Bloques de terreno homogéneo de al menos `minLenM` (pendiente media móvil de 1 km). */
-export function terrainBlocks(segs, minLenM = 1000) {
+const CLASS_EDGES = [-4, -2.5, -1, 1, 2.5, 4];
+export const gradeClass = (g) => CLASS_EDGES.filter((e) => g >= e).length - 3;
+export const CLASS_LABEL = { "-3": "bajada fuerte", "-2": "bajada", "-1": "bajada suave", 0: "llano", 1: "subida suave", 2: "subida", 3: "subida fuerte" };
+
+/** Bloques de terreno con clase de pendiente de 7 niveles (media móvil de 1 km) y longitud mínima. */
+export function gradeBlocks(segs, minLenM = 1000) {
   const n = segs.length;
   const cls = segs.map((_, i) => {
     let s = 0;
@@ -209,7 +138,7 @@ export function terrainBlocks(segs, minLenM = 1000) {
       s += segs[k].grade * segs[k].len;
       w += segs[k].len;
     }
-    return terrainClass(s / w);
+    return gradeClass(s / w);
   });
   const blocks = [];
   for (let i = 0; i < n; i += 1) {
@@ -217,11 +146,15 @@ export function terrainBlocks(segs, minLenM = 1000) {
     if (last && last.cls === cls[i]) last.to = i + 1;
     else blocks.push({ from: i, to: i + 1, cls: cls[i] });
   }
-  const len = (b) => segs.slice(b.from, b.to).reduce((a, x) => a + x.len, 0);
-  while (blocks.length > 1) {
+  const len = (b) => {
+    let L = 0;
+    for (let i = b.from; i < b.to; i += 1) L += segs[i].len;
+    return L;
+  };
+  for (;;) {
     let k = -1;
     for (let i = 0; i < blocks.length; i += 1) if (len(blocks[i]) < minLenM && (k < 0 || len(blocks[i]) < len(blocks[k]))) k = i;
-    if (k < 0) break;
+    if (k < 0 || blocks.length === 1) break;
     const b = blocks[k];
     const l = blocks[k - 1];
     const r = blocks[k + 1];
@@ -236,46 +169,164 @@ export function terrainBlocks(segs, minLenM = 1000) {
   }
   return blocks.map((b) => {
     let rise = 0;
+    let up = 0;
     let L = 0;
     for (let i = b.from; i < b.to; i += 1) {
-      rise += (segs[i].grade * segs[i].len) / 100;
+      const dz = (segs[i].grade * segs[i].len) / 100;
+      rise += dz;
+      up += Math.max(0, dz);
       L += segs[i].len;
     }
-    return { from: b.from, to: b.to, cls: b.cls, lengthM: L, gradePct: (100 * rise) / L };
+    const gradePct = (100 * rise) / L;
+    return { from: b.from, to: b.to, lengthM: L, gradePct, climbM: up, cls: gradeClass(gradePct) };
   });
 }
 
-/**
- * Consigna por bloque de terreno alrededor de la velocidad elegida `kph`:
- *   consigna_b = kph + clamp(sweetSpot_b − sweetSpot_llano, −10, +15)
- * donde cada sweet spot minimiza precio·energía + VdT·tiempo a velocidad fija
- * (VdT mínimo de 5 €/h para que el llano no quede en el tope inferior).
- * `overrides` (desplazamientos manuales por índice de inicio de bloque) se suman después.
- */
-export function terrainPlan(p, segs, kph, price, vot, overrides = {}) {
-  const v = Math.max(vot, 5);
-  const ssFlat = sweetSpot(sweep(p, [{ len: 1000, grade: 0 }], 60, 170), price, v).kph;
-  const raw = terrainBlocks(segs).map((b) => {
-    const ss = sweetSpot(sweep(p, segs.slice(b.from, b.to), 60, 170), price, v).kph;
-    // Diferencias de 1 km/h son ruido del modelo: se ignoran.
-    const delta = Math.abs(ss - ssFlat) < 2 ? 0 : Math.max(-10, Math.min(15, ss - ssFlat));
-    return { ...b, suggestedKph: kph + delta };
-  });
-  // Une bloques vecinos con la misma consigna sugerida.
-  const merged = [];
-  for (const b of raw) {
-    const last = merged[merged.length - 1];
-    if (last && last.suggestedKph === b.suggestedKph) {
-      last.gradePct = (last.gradePct * last.lengthM + b.gradePct * b.lengthM) / (last.lengthM + b.lengthM);
-      last.lengthM += b.lengthM;
-      last.to = b.to;
-    } else merged.push({ ...b });
+function blockTables(p, segs, blocks, grid) {
+  // steady[b][j]: energía y tiempo del bloque a grid[j] sin contar su primer tramo.
+  return blocks.map((b) => grid.map((v) => {
+    let e = 0;
+    let t = 0;
+    for (let i = b.from + 1; i < b.to; i += 1) {
+      const r = segment(p, segs[i].len, segs[i].grade, v);
+      e += r.net;
+      t += r.t;
+    }
+    return { e, t };
+  }));
+}
+
+function blockDp(p, segs, blocks, grid, tables, lambda, changePenalty, entryIndex) {
+  const B = blocks.length;
+  const G = grid.length;
+  const first = (b, j, k) => segment(p, segs[blocks[b].from].len, segs[blocks[b].from].grade, grid[j], grid[k]);
+  let cost = new Float64Array(G);
+  const parent = Array.from({ length: B }, () => new Int16Array(G).fill(-1));
+  // Se entra al primer bloque a la velocidad de referencia: acelerar o frenar al inicio se paga.
+  const entry = entryIndex;
+  for (let j = 0; j < G; j += 1) {
+    const f = first(0, j, entry);
+    cost[j] = f.net + tables[0][j].e + (lambda * (f.t + tables[0][j].t)) / 3600;
   }
-  const blocks = merged.map((b) => {
-    const manual = overrides[b.from] ?? 0;
-    return { ...b, kph: Math.max(40, b.suggestedKph + manual), manual };
-  });
+  for (let b = 1; b < B; b += 1) {
+    const next = new Float64Array(G).fill(Infinity);
+    for (let j = 0; j < G; j += 1) {
+      const base = tables[b][j].e + (lambda * tables[b][j].t) / 3600;
+      for (let k = 0; k < G; k += 1) {
+        const f = first(b, j, k);
+        const c = cost[k] + base + f.net + (lambda * f.t) / 3600 + (j === k ? 0 : changePenalty);
+        if (c < next[j]) {
+          next[j] = c;
+          parent[b][j] = k;
+        }
+      }
+    }
+    cost = next;
+  }
+  // Y se sale a la velocidad de referencia: acabar más lento no puede "ahorrar" la energía
+  // cinética que el trayecto a velocidad fija conserva al final.
+  const last = segs[blocks[B - 1].to - 1];
+  const exitBase = segment(p, last.len, last.grade, grid[entry], grid[entry]);
+  const exit = (j) => {
+    const x = segment(p, last.len, last.grade, grid[entry], grid[j]);
+    return x.net - exitBase.net + (lambda * (x.t - exitBase.t)) / 3600;
+  };
+  let best = 0;
+  for (let j = 1; j < G; j += 1) if (cost[j] + exit(j) < cost[best] + exit(best)) best = j;
+  const idx = new Array(B);
+  idx[B - 1] = best;
+  for (let b = B - 1; b > 0; b -= 1) idx[b - 1] = parent[b][idx[b]];
+  return idx.map((j) => grid[j]);
+}
+
+export function expand(segs, blocks, kphs) {
   const speeds = new Array(segs.length);
-  for (const b of blocks) for (let i = b.from; i < b.to; i += 1) speeds[i] = b.kph;
-  return { blocks, speeds };
+  blocks.forEach((b, i) => {
+    for (let s = b.from; s < b.to; s += 1) speeds[s] = kphs[i];
+  });
+  return speeds;
+}
+
+/**
+ * Plan por bloques. opts: { mode: "consumo"|"tiempo"|"coste", below, above, price, vot, overrides, changePenalty }.
+ * Devuelve bloques con consigna, energía y tiempo propios, y los totales del plan y de la velocidad fija.
+ */
+export function blockPlan(p, segs, kph, opts = {}) {
+  const mode = opts.mode ?? "consumo";
+  const below = opts.below ?? 10;
+  const above = opts.above ?? 10;
+  const step = opts.step ?? 2;
+  const grid = [];
+  for (let v = kph - Math.floor(below / step) * step; v <= kph + above; v += step) if (v >= 40) grid.push(v);
+  const blocks = gradeBlocks(segs);
+  const tables = blockTables(p, segs, blocks, grid);
+  const fixed = evaluate(p, segs, constantSpeeds(segs, kph));
+  const pen = opts.changePenalty ?? 0;
+  const run = (lambda) => {
+    const k = blockDp(p, segs, blocks, grid, tables, lambda, pen, grid.indexOf(kph));
+    return { k, tot: evaluate(p, segs, expand(segs, blocks, k)) };
+  };
+  let res;
+  if (mode === "coste") res = run(((opts.vot ?? 15) / (opts.price ?? 1.55)));
+  else {
+    // λ grande → rápido; λ pequeño → ahorro. Bisección sobre el valor que cumple la restricción.
+    const ok = mode === "consumo" ? (r) => r.tot.time <= fixed.time + 0.5 : (r) => r.tot.energy <= fixed.energy + 1e-6;
+    let lo = 0;
+    let hi = 1;
+    let best = run(hi);
+    if (mode === "consumo") {
+      while (!ok(best) && hi < 1e4) {
+        lo = hi;
+        hi *= 2;
+        best = run(hi);
+      }
+      for (let it = 0; it < 14; it += 1) {
+        const m = (lo + hi) / 2;
+        const r = run(m);
+        if (ok(r)) {
+          hi = m;
+          best = r;
+        } else lo = m;
+      }
+    } else {
+      // tiempo: el mayor λ que aún no gasta más que la velocidad fija.
+      best = run(0);
+      lo = 0;
+      hi = 1;
+      while (ok(run(hi)) && hi < 1e4) {
+        lo = hi;
+        hi *= 2;
+      }
+      best = run(lo);
+      for (let it = 0; it < 14; it += 1) {
+        const m = (lo + hi) / 2;
+        const r = run(m);
+        if (ok(r)) {
+          lo = m;
+          best = r;
+        } else hi = m;
+      }
+    }
+    // Si el óptimo no mejora a la velocidad fija, se queda la velocidad fija.
+    res = best;
+  }
+  const overrides = opts.overrides ?? {};
+  const kphs = res.k.map((v, i) => Math.max(40, v + (overrides[blocks[i].from] ?? 0)));
+  const speeds = expand(segs, blocks, kphs);
+  const detail = blocks.map((b, i) => {
+    let e = 0;
+    let t = 0;
+    let ef = 0;
+    let tf = 0;
+    for (let s = b.from; s < b.to; s += 1) {
+      const r = segment(p, segs[s].len, segs[s].grade, speeds[s], s ? speeds[s - 1] : speeds[s]);
+      const f = segment(p, segs[s].len, segs[s].grade, kph);
+      e += r.net;
+      t += r.t;
+      ef += f.net;
+      tf += f.t;
+    }
+    return { ...b, kph: kphs[i], optimalKph: res.k[i], manual: overrides[b.from] ?? 0, energy: e, time: t, energyFixed: ef, timeFixed: tf };
+  });
+  return { blocks: detail, speeds, tot: evaluate(p, segs, speeds), fixed };
 }

@@ -5,7 +5,7 @@
  *   node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> <dir-salida> [a1-increasing ...] [--places municipios.json] [--plans]
  * Por defecto solo escribe geometría, pendiente, límite y localidades: el mapa calcula
  * consumo, tiempo y consignas en el navegador. Con --plans añade los planes precalculados.
- * `--places`: JSON [[nombre, lat, lon], ...] (p. ej. centroides municipales de es-atlas).
+ * `--places`: JSON [[nombre, lat, lon, población?], ...] (p. ej. centroides municipales de es-atlas con el padrón del INE).
  * Lee <ruta>.optimizer.csv (o sus trozos <ruta>.partN-pk<PK>.optimizer.csv) y
  * <ruta>.profile.csv (salida de import-road-profile) y escribe <dir-salida>/<ruta>.json.
  * Los trozos se recolocan en la distancia del perfil buscando el PK de su nombre;
@@ -30,7 +30,7 @@ const flag = (name: string) => {
 const placesPath = flag("--places");
 const withPlans = argv.includes("--plans");
 const [inDir, outDir, ...only] = argv.filter((a) => a !== "--plans");
-const places: [string, number, number][] = placesPath ? JSON.parse(await readFile(placesPath, "utf8")) : [];
+const places: [string, number, number, number?][] = placesPath ? JSON.parse(await readFile(placesPath, "utf8")) : [];
 if (!inDir || !outDir) {
   console.error("Uso: build-speed-map.ts <dir-perfiles> <dir-salida> [rutas...]");
   process.exit(1);
@@ -47,12 +47,13 @@ try {
 function parseGeo(text: string): GeoProfilePoint[] {
   const rows = text.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
   const header = rows[0].split(";");
-  const [di, pi, lai, loi] = ["distance_m", "pk_km", "latitude", "longitude"].map((h) => header.indexOf(h));
+  const [di, pi, lai, loi, ei] = ["distance_m", "pk_km", "latitude", "longitude", "elevation_m"].map((h) => header.indexOf(h));
   if (di < 0 || lai < 0 || loi < 0) throw new Error("El perfil requiere distance_m, latitude y longitude.");
   return rows.slice(1).map((l) => {
     const c = l.split(";");
     const pk = pi >= 0 && c[pi] !== "" ? Number(c[pi]) : undefined;
-    return { distanceM: Number(c[di]), latitude: Number(c[lai]), longitude: Number(c[loi]), pkKm: pk };
+    const elevation = ei >= 0 && c[ei] !== "" ? Number(c[ei]) : undefined;
+    return { distanceM: Number(c[di]), latitude: Number(c[lai]), longitude: Number(c[loi]), pkKm: pk, elevationM: elevation };
   });
 }
 

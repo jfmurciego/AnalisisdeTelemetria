@@ -42,39 +42,45 @@ test("engine DP reproduces optimizeSpeedProfile without limits", async () => {
   assert.deepEqual(js, ts.segments.map((s) => s.speedKph));
 });
 
-test("same-time plan never takes longer than the fixed setpoint and saves energy; grouping keeps blocks >= 1 km", async () => {
-  const segs = (await route()).map((s) => ({ len: s.lengthM, grade: s.gradePct }));
+function hilly() {
+  const run = (n: number, grade: number) => Array.from({ length: n }, () => ({ len: 200, grade }));
+  return [...run(25, 0), ...run(25, 5), ...run(25, 0), ...run(25, -5), ...run(25, 0)];
+}
+
+test("block plan (consumo): same arrival time, no more energy, slower on the climb and faster on the descent", () => {
   const p = engine.VEHICLES[0];
-  const fixed = engine.evaluate(p, segs, engine.constantSpeeds(segs, 120));
-  const plan = engine.sameTimePlan(p, segs, 120);
-  const raw = engine.evaluate(p, segs, plan);
-  assert.ok(raw.time <= fixed.time + 1e-6);
-  assert.ok(raw.energy < fixed.energy);
-  const grouped = engine.groupSetpoints(segs, plan);
-  for (const b of grouped.blocks.slice(0, -1)) assert.ok(segs.slice(b.from, b.to).reduce((a: number, s: { len: number }) => a + s.len, 0) >= 1000);
-  assert.ok(grouped.blocks.some((b: { kph: number }) => b.kph > 120), "la consigna puede superar 120: no se limita");
-  const rows = engine.sweep(p, segs, 80, 140);
-  assert.equal(engine.sweetSpot(rows, 1.55, 0).kph, 80);
-  assert.ok(engine.sweetSpot(rows, 1.55, 15).kph > 80 && engine.sweetSpot(rows, 1.55, 15).kph < 140);
+  const segs = hilly();
+  const plan = engine.blockPlan(p, segs, 120, { mode: "consumo" });
+  assert.ok(plan.tot.time <= plan.fixed.time + 0.5);
+  assert.ok(plan.tot.energy <= plan.fixed.energy + 1e-9);
+  assert.ok(plan.speeds[37] < 120, "subida: por debajo de la referencia");
+  assert.ok(plan.speeds[87] > 120, "bajada: por encima, sin recorte por límite");
+  assert.ok(plan.speeds[plan.speeds.length - 1] >= 118, "no se frena al final para cobrarse la energía cinética");
+  for (const b of plan.blocks) assert.ok(b.lengthM >= 1000);
+  const total = plan.blocks.reduce((a: number, b: { energy: number }) => a + b.energy, 0);
+  assert.ok(Math.abs(total - plan.tot.energy) < 1e-9, "la suma por bloques cuadra con el total");
 });
 
-test("terrain plan: flat keeps the chosen speed, steep descents let it run, overrides add to the block", () => {
-  const p = engine.VEHICLES[0];
-  const segs = [
-    ...Array.from({ length: 20 }, () => ({ len: 200, grade: 0 })),
-    ...Array.from({ length: 20 }, () => ({ len: 200, grade: 5 })),
-    ...Array.from({ length: 20 }, () => ({ len: 200, grade: -5 })),
-    ...Array.from({ length: 20 }, () => ({ len: 200, grade: 0 })),
-  ];
-  const plan = engine.terrainPlan(p, segs, 118, 1.55, 15);
-  const at = (i: number) => plan.speeds[i];
-  assert.equal(at(0), 118);
-  assert.ok(at(30) < 118, "subida fuerte: algo más despacio");
-  assert.ok(at(50) > 125, "bajada fuerte: dejar correr");
-  assert.equal(at(79), 118);
-  for (const b of plan.blocks) assert.ok(b.lengthM >= 1000);
-  const climb = plan.blocks.find((b: { gradePct: number }) => b.gradePct > 3);
+test("block plan (tiempo) never spends more than the fixed setpoint; coste uses the value of time; overrides add", () => {
+  const p = engine.VEHICLES[1];
+  const segs = hilly();
+  const fast = engine.blockPlan(p, segs, 120, { mode: "tiempo" });
+  assert.ok(fast.tot.energy <= fast.fixed.energy + 1e-6);
+  assert.ok(fast.tot.time <= fast.fixed.time + 0.5);
+  const cheap = engine.blockPlan(p, segs, 120, { mode: "coste", price: 1.55, vot: 0 });
+  const dear = engine.blockPlan(p, segs, 120, { mode: "coste", price: 1.55, vot: 60 });
+  assert.ok(cheap.tot.energy < dear.tot.energy && cheap.tot.time > dear.tot.time);
+  const climb = fast.blocks.find((b: { gradePct: number }) => b.gradePct > 3);
   assert.ok(climb);
-  const tweaked = engine.terrainPlan(p, segs, 118, 1.55, 15, { [climb.from]: 3 });
-  assert.equal(tweaked.speeds[30], at(30) + 3);
+  const tweaked = engine.blockPlan(p, segs, 120, { mode: "tiempo", overrides: { [climb.from]: -6 } });
+  assert.equal(tweaked.speeds[37], fast.speeds[37] - 6);
+});
+
+test("sweep and sweet spot", () => {
+  const p = engine.VEHICLES[0];
+  const rows = engine.sweep(p, hilly(), 80, 150);
+  assert.equal(engine.sweetSpot(rows, 1.55, 0).kph, 80);
+  const mid = engine.sweetSpot(rows, 1.55, 15).kph;
+  assert.ok(mid > 80 && mid < 150);
+  assert.ok(engine.sweetSpot(rows, 1.55, 40).kph > mid);
 });
