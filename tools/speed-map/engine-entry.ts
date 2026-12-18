@@ -3,10 +3,10 @@
 // empaqueta en tools/speed-map/engine.js (generado, no versionado).
 import { GENERIC_BEV, GENERIC_COMPACT_DIESEL, GENERIC_SMALL_GASOLINE, GENERIC_SUV_GASOLINE, KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, KIA_HEV_V4, REFERENCE_ENERGY_PRICES } from "../../lib/model/vehicle-catalog.ts";
 import { GENERIC_COMPACT_HEV, type VehiclePhysicsParams } from "../../lib/model/vehicle-physics.ts";
-import { CLASS_LABEL, CRUISE_PLAN_VERSION, constantSweep, energyOf, gradeClass, planCruise, rasantesFromCells, sweetSpot, type Cell, type CruiseMode, type Rasante } from "../../lib/optimizer/cruise-plan.ts";
+import { CLASS_LABEL, CRUISE_PLAN_VERSION, DEFAULT_GRADE_RULE, constantSweep, energyOf, gradeClass, planCruise, rasantesFromCells, sweetSpot, type Cell, type CruiseMode, type Rasante } from "../../lib/optimizer/cruise-plan.ts";
 
 export const ENGINE_VERSION = CRUISE_PLAN_VERSION;
-export { CLASS_LABEL, gradeClass, sweetSpot };
+export { CLASS_LABEL, DEFAULT_GRADE_RULE, gradeClass, sweetSpot };
 
 export interface MapVehicle extends VehiclePhysicsParams {
   price: number;
@@ -49,7 +49,7 @@ export function sweep(p: MapVehicle, cells: MapCell[], from: number, to: number)
 let cacheKey = "";
 let cacheRasantes: Rasante[] = [];
 
-export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { mode?: CruiseMode; below?: number; above?: number; min?: number; max?: number; price?: number; vot?: number; overrides?: Record<number, number> } = {}) {
+export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { mode?: CruiseMode; below?: number; above?: number; min?: number; max?: number; rule?: [number, number][]; price?: number; vot?: number; overrides?: Record<number, number> } = {}) {
   const cs = toCells(cells);
   let sum = 0;
   for (const c of cs) sum += c.gradePct * 7 + (c.speedLimitKph ?? 0);
@@ -64,6 +64,7 @@ export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { 
     aboveKph: opts.above,
     minKph: opts.min,
     maxKph: opts.max,
+    gradeRule: opts.rule,
     fuelPricePerUnit: opts.price,
     valueOfTimeEurPerH: opts.vot,
     overrides: opts.overrides,

@@ -11,7 +11,9 @@
  *    saliendo a V. Coste = Σ energía + λ·Σ t/3600 + penalización por cambio. La energía de un
  *    tramo es `segmentEnergy` con la velocidad del tramo anterior como entrada: el cambio de
  *    velocidad se reparte a lo largo del tramo, igual al optimizar que al evaluar.
- *      consumo → mínima energía con tiempo ≤ el de V fija (+0,5 s)
+ *      consumo → solo consumo: V en llano y bajadas; en subidas V menos lo que diga la regla de
+ *                pendiente (por defecto 0 hasta el 1 %, −20 al 3 %, −30 al 5 %, sin bajar de 60)
+ *      hora    → mínima energía con tiempo ≤ el de V fija (+0,5 s)
  *      tiempo  → mínimo tiempo con energía ≤ la de V fija
  *      coste   → mínimo precio·E + VdT·t, λ = VdT / precio
  *    λ se busca por bisección y se guarda el mejor plan factible de todos los probados, con la
@@ -36,9 +38,29 @@
 import { batteryToFuelL, kphToMs, segmentEnergy, type VehiclePhysicsParams } from "../model/vehicle-physics.ts";
 import { buildAdaptiveSegments, type ProfilePoint } from "./speed-profile.ts";
 
-export const CRUISE_PLAN_VERSION = "0.6.0";
+export const CRUISE_PLAN_VERSION = "0.7.0";
 
-export type CruiseMode = "consumo" | "tiempo" | "coste";
+export type CruiseMode = "consumo" | "hora" | "tiempo" | "coste";
+
+/** Regla de pendiente por defecto: [pendiente %, km/h a restar de V]; interpolación lineal y la última pendiente se prolonga. */
+export const DEFAULT_GRADE_RULE: [number, number][] = [
+  [1, 0],
+  [3, 20],
+  [5, 30],
+];
+
+/** Km/h a restar de V en un tramo con pendiente `gradePct` según `rule` (0 en llano y bajadas). */
+export function gradeRuleDropKph(gradePct: number, rule: [number, number][] = DEFAULT_GRADE_RULE): number {
+  if (gradePct <= rule[0][0]) return rule[0][1];
+  for (let i = 1; i < rule.length; i += 1) {
+    const [g0, d0] = rule[i - 1];
+    const [g1, d1] = rule[i];
+    if (gradePct <= g1) return d0 + ((d1 - d0) * (gradePct - g0)) / (g1 - g0);
+  }
+  const [g0, d0] = rule[rule.length - 2];
+  const [g1, d1] = rule[rule.length - 1];
+  return d1 + ((d1 - d0) * (gradePct - g1)) / (g1 - g0);
+}
 
 export interface Cell {
   lengthM: number;
@@ -65,6 +87,8 @@ export interface CruisePlanOptions {
   stepKph?: number;
   fuelPricePerUnit?: number;
   valueOfTimeEurPerH?: number;
+  /** Modo consumo: regla de pendiente [pendiente %, km/h a restar]; por defecto DEFAULT_GRADE_RULE. */
+  gradeRule?: [number, number][];
   /** Ajuste manual en km/h por consigna, con la celda inicial de la consigna como clave. */
   overrides?: Record<number, number>;
   changePenalty?: number;
@@ -268,6 +292,12 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
     const cost = (c: Candidate) => c.tot.energy + (lambda * c.tot.time) / 3600;
     res = seen.reduce((x, y) => (cost(y) < cost(x) ? y : x));
   } else if (mode === "consumo") {
+    // Solo consumo, sin término de tiempo: V en llano y bajadas y menos en subidas según la regla.
+    const floor = Math.max(40, options.minKph ?? 60);
+    const k = segs.map((g) => Math.max(floor, Math.round(kph - gradeRuleDropKph(g.gradePct, options.gradeRule))));
+    const kk = holdGroups(segs, k, minHold).k;
+    res = { k: kk, tot: evaluateRasantes(params, segs, kk, kph) };
+  } else if (mode === "hora") {
     const ok = (c: Candidate) => c.tot.time <= fixed.time + 0.5;
     let lo = 0;
     let hi = 1;

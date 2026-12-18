@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, KIA_HEV_V4, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { GENERIC_COMPACT_HEV } from "../lib/model/vehicle-physics.ts";
-import { constantSweep, energyOf, planCruise, rasantesFromCells, sweetSpot, type Cell } from "../lib/optimizer/cruise-plan.ts";
+import { constantSweep, energyOf, gradeRuleDropKph, planCruise, rasantesFromCells, sweetSpot, type Cell } from "../lib/optimizer/cruise-plan.ts";
 import { buildAdaptiveSegments, buildSegments } from "../lib/optimizer/speed-profile.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -30,8 +30,8 @@ test("a 400 m crest is its own rasante", () => {
 });
 
 for (const [name, p, decide] of [["generic HEV", GENERIC_COMPACT_HEV, undefined], ["Kia fitted (decides with its convex variant)", KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION]] as const) {
-  test(`consumo (${name}): same arrival, no more fuel, below the reference before the descent, faster on it`, () => {
-    const plan = planCruise(p, hilly(), 120, { mode: "consumo", decisionParams: decide });
+  test(`hora (${name}): same arrival, no more fuel, below the reference before the descent, faster on it`, () => {
+    const plan = planCruise(p, hilly(), 120, { mode: "hora", decisionParams: decide });
     assert.ok(plan.tot.time <= plan.fixed.time + 0.5);
     assert.ok(plan.tot.energy <= plan.fixed.energy + 1e-9);
     // En el Kia (lineal) la subida va igual que el llano anterior: el tiempo ganado en la bajada se gasta donde sea.
@@ -45,7 +45,7 @@ for (const [name, p, decide] of [["generic HEV", GENERIC_COMPACT_HEV, undefined]
 }
 
 test("flat road: the plan is the fixed speed", () => {
-  const plan = planCruise(GENERIC_COMPACT_HEV, run(400, 0), 120, { mode: "consumo" });
+  const plan = planCruise(GENERIC_COMPACT_HEV, run(400, 0), 120, { mode: "hora" });
   assert.deepEqual([...new Set(plan.speeds)], [120]);
 });
 
@@ -81,9 +81,9 @@ test("linear Willans (Kia v3) is indifferent between slowing on a climb and on t
     return (b.energy - a.energy) / (a.time - b.time);
   };
   assert.ok(Math.abs(marginal(4) - marginal(0)) < 1e-9, "mismo coste por segundo ganado en llano y al 4 %");
-  const kia = planCruise(KIA_HEV_FITTED, motaClimb(), 120, { mode: "consumo", decisionParams: d });
+  const kia = planCruise(KIA_HEV_FITTED, motaClimb(), 120, { mode: "hora", decisionParams: d });
   assert.equal(kia.speeds[130], 120, "sin bajada que pague el tiempo, el Kia no baja en la subida");
-  const knee = planCruise(GENERIC_COMPACT_HEV, motaClimb(), 120, { mode: "consumo" });
+  const knee = planCruise(GENERIC_COMPACT_HEV, motaClimb(), 120, { mode: "hora" });
   assert.ok(knee.speeds[130] < 120, "con codo de alta carga sí compensa subir más despacio");
   assert.ok(knee.tot.energy < knee.fixed.energy && knee.tot.time <= knee.fixed.time + 0.5);
 });
@@ -95,7 +95,7 @@ test("the band limits the search: a wider band lets a speed outside the old band
   assert.ok(Math.min(...wide.speeds) < 115, "gana una velocidad fuera de la banda ±5");
   assert.ok(wide.tot.energy < narrow.tot.energy);
   assert.ok(narrow.blocks.some((b) => b.bandLimited), "la banda estrecha recorta y se marca");
-  const flat = planCruise(GENERIC_COMPACT_HEV, run(400, 0), 120, { mode: "consumo" });
+  const flat = planCruise(GENERIC_COMPACT_HEV, run(400, 0), 120, { mode: "hora" });
   assert.ok(flat.blocks.every((b) => !b.bandLimited));
 });
 
@@ -111,4 +111,18 @@ test("Kia v4 in coste mode over 60–150 km/h: valuing time less brings the clim
 test("energySteady: a slower consigna never shows more steady consumption than the reference on a climb", () => {
   const plan = planCruise(KIA_HEV_V4, motaClimb(), 120, { mode: "coste", minKph: 60, maxKph: 150, fuelPricePerUnit: 1.55, valueOfTimeEurPerH: 10 });
   for (const b of plan.blocks) if (b.kph < 120 && b.gradePct > 1) assert.ok(b.energySteady < b.energyFixed);
+});
+
+test("consumo: the consigna drops with the grade (default rule 0 / −20 / −30 at 1 / 3 / 5 %), never below 60", () => {
+  assert.equal(gradeRuleDropKph(0), 0);
+  assert.equal(gradeRuleDropKph(-4), 0);
+  assert.equal(gradeRuleDropKph(3), 20);
+  assert.equal(gradeRuleDropKph(4), 25);
+  assert.equal(gradeRuleDropKph(7), 40);
+  const cells = [...run(100, 0), ...run(60, 3), ...run(60, 5), ...run(100, -3), ...run(60, 12)];
+  const plan = planCruise(KIA_HEV_V4, cells, 120, { mode: "consumo" });
+  assert.deepEqual([plan.speeds[50], plan.speeds[130], plan.speeds[190], plan.speeds[300], plan.speeds[350]], [120, 100, 90, 120, 60]);
+  assert.ok(plan.tot.energy < plan.fixed.energy);
+  const custom = planCruise(KIA_HEV_V4, cells, 120, { mode: "consumo", gradeRule: [[0, 0], [4, 40]] });
+  assert.equal(custom.speeds[130], 90);
 });
