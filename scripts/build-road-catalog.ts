@@ -5,7 +5,7 @@
  *
  *   node --experimental-strip-types scripts/build-road-catalog.ts \
  *     --osm data/exports/overture/es-motorways.overpass.json --dem-root data/exports/dem \
- *     --out data/exports/roads [--only a6]
+ *     --out data/exports/roads [--only a6] [--fallback-dem-root data/exports/dem-glo30]
  *
  * El sentido decreciente arranca cerca del final del creciente y hereda su longitud como PK
  * inicial, para que ambos compartan escala kilométrica (provisional si no hay hitos).
@@ -19,6 +19,7 @@ import {
   mosaicSource,
   optimizerPointsToCsv,
   parseAsciiGrid,
+  parseCoverageJson,
   profileToCsv,
   SPANISH_RADIAL_MOTORWAYS,
   toOptimizerSegments,
@@ -33,6 +34,8 @@ const { values } = parseArgs({
     "dem-root": { type: "string" },
     "dem-crs": { type: "string", default: "geographic" },
     "dem-label": { type: "string", default: "Copernicus DEM GLO-30 (ESA/AWS), DSM 1\"" },
+    "fallback-dem-root": { type: "string" },
+    "fallback-dem-label": { type: "string", default: "Copernicus DEM GLO-30 (ESA/AWS), DSM 1\"" },
     out: { type: "string", default: "data/exports/roads" },
     only: { type: "string", multiple: true },
     step: { type: "string", default: "25" },
@@ -43,11 +46,17 @@ if (!values.osm || !values["dem-root"]) {
   process.exit(64);
 }
 
-async function loadDem(dir: string): Promise<ElevationSource> {
+async function loadDem(dir: string, label = values["dem-label"] as string): Promise<ElevationSource> {
   const crs = values["dem-crs"] === "geographic" ? ({ kind: "geographic" } as const) : ({ kind: "utm", zone: Number(values["dem-crs"]?.replace(/\D/g, "")) } as const);
-  const files = (await readdir(dir)).filter((name) => name.endsWith(".asc")).sort();
-  const sources = await Promise.all(files.map(async (name) => gridSource(name, values["dem-label"] as string, parseAsciiGrid(await readFile(join(dir, name), "utf8"), crs))));
-  return mosaicSource(sources, `${values["dem-label"]} (${files.length} teselas)`);
+  const files = (await readdir(dir)).filter((name) => /\.(asc|covjson)$/.test(name)).sort();
+  if (files.length === 0) throw new Error(`Sin teselas .asc/.covjson en ${dir}`);
+  const sources = await Promise.all(
+    files.map(async (name) => {
+      const text = await readFile(join(dir, name), "utf8");
+      return gridSource(name, label, name.endsWith(".asc") ? parseAsciiGrid(text, crs) : parseCoverageJson(text, crs));
+    }),
+  );
+  return mosaicSource(sources, `${label} (${files.length} teselas)`);
 }
 
 function summary(profile: RoadProfile) {
@@ -85,7 +94,11 @@ await mkdir(values.out as string, { recursive: true });
 const report: Record<string, unknown> = {};
 for (const road of SPANISH_RADIAL_MOTORWAYS) {
   if (values.only && !values.only.includes(road.id)) continue;
-  const elevation = await loadDem(join(values["dem-root"] as string, road.id));
+  const primary = await loadDem(join(values["dem-root"] as string, road.id));
+  // Respaldo explícito: solo se consulta donde el MDT principal no tiene dato (costuras, conectores).
+  const elevation = values["fallback-dem-root"]
+    ? mosaicSource([primary, await loadDem(join(values["fallback-dem-root"], road.id), values["fallback-dem-label"] as string)], `${primary.id} + respaldo`)
+    : primary;
   const base = { refs: road.refs, stepM: Number(values.step) };
   const increasing = buildRoadProfile({ osm, elevation, params: { ...base, direction: "increasing", startNear: road.origin, fallbackStartPkKm: road.originPkKm ?? 0 } });
   const end = increasing.samples[increasing.samples.length - 1];

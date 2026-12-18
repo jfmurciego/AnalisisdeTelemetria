@@ -6,13 +6,18 @@
  * |---|---|---|
  * | OpenStreetMap vía Overpass | Eje por calzada, `bridge`/`tunnel`, `maxspeed`, `lanes`, hitos PK | ODbL 1.0 |
  * | IGN API-Coverages (OGC API – Coverages) | MDT 5 m/25 m como CoverageJSON o COG | CC BY 4.0 (scne.es) |
+ * | Overture Maps (AWS) | Respaldo de OSM sin hitos | ODbL 1.0 |
+ * | Copernicus DEM GLO-30 (AWS) | Respaldo del MDT, DSM 30 m | Copernicus |
  * | Centro de Descargas CNIG (MDT05/MDT25) | Hojas MTN50 en ASC/GeoTIFF, ETRS89 UTM 29/30/31 | CC BY 4.0 (scne.es) |
  */
 
 export const OVERPASS_DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter";
 export const IDEE_COVERAGES_ENDPOINT = "https://api-coverages.idee.es";
-/** MDT05 peninsular y Baleares (LiDAR 1ª cobertura) en ETRS89/UTM30. */
-export const IDEE_DEFAULT_COLLECTION = "EL.ElevationGridCoverage_25830_5_PB";
+/**
+ * MDT25 peninsular y Baleares en ETRS89 geográficas (derivado del LiDAR). Con paso de muestreo de
+ * 25 m es suficiente y cada tesela pesa ~50× menos que la de 5 m (`EL.ElevationGridCoverage_4258_5_PB`).
+ */
+export const IDEE_DEFAULT_COLLECTION = "EL.ElevationGridCoverage_4258_25_PB";
 
 export interface OverpassQueryOptions {
   refs: string[];
@@ -50,21 +55,26 @@ export function buildOverpassQuery(options: OverpassQueryOptions): string {
 
 export interface CoverageRequest {
   collection?: string;
+  /**
+   * Margen añadido a cada lado (grados). El servicio devuelve nula la primera columna (oeste) y la
+   * última fila (sur) de cada recorte: sin solape, las muestras junto a la costura quedan sin cota.
+   */
+  padDeg?: number;
   /** Lon/lat CRS84: [oeste, sur, este, norte]. */
   bbox: [number, number, number, number];
   format?: "json" | "COG";
 }
 
 /**
- * Petición OGC API – Coverages (`/collections/{id}/coverage?bbox=…&f=json`). El parámetro `bbox`
- * es el estándar de la especificación; su soporte exacto en el servicio del IGN debe confirmarse
- * en `/openapi` antes de una descarga masiva.
+ * Petición OGC API – Coverages al IGN. Verificado el 2026-12-18: el servicio (pygeoapi) acepta
+ * `subset=Long(oeste:este),Lat(sur:norte)` en las colecciones EPSG:4258 y devuelve CoverageJSON con
+ * ejes x/y, CRS84 y `axisNames: ["y","x"]`; `bbox=` responde HTTP 500.
  */
 export function buildIdeeCoverageUrl(request: CoverageRequest): string {
-  const url = new URL(`${IDEE_COVERAGES_ENDPOINT}/collections/${request.collection ?? IDEE_DEFAULT_COLLECTION}/coverage`);
-  url.searchParams.set("bbox", request.bbox.map((value) => value.toFixed(6)).join(","));
-  url.searchParams.set("f", request.format ?? "json");
-  return url.toString();
+  const pad = request.padDeg ?? 0.0005;
+  const [west, south, east, north] = [request.bbox[0] - pad, request.bbox[1] - pad, request.bbox[2] + pad, request.bbox[3] + pad].map((value) => value.toFixed(6));
+  const collection = request.collection ?? IDEE_DEFAULT_COLLECTION;
+  return `${IDEE_COVERAGES_ENDPOINT}/collections/${collection}/coverage?subset=Long(${west}:${east}),Lat(${south}:${north})&f=${request.format ?? "json"}`;
 }
 
 /** Teselas lon/lat de `sizeDeg` que cubren los puntos, con margen, para descargar MDT por trozos. */

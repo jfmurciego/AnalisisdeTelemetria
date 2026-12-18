@@ -285,10 +285,11 @@ test("source request builders produce Overpass and OGC API Coverages requests", 
   assert.match(query, /highway"="milestone"/);
   assert.match(query, /out body geom;/);
   assert.match(buildOverpassQuery({ refs: ["N-VI"], bbox: [40, -4, 41, -3] }), /\(40,-4,41,-3\)/);
-  const url = new URL(buildIdeeCoverageUrl({ bbox: [-4, 40, -3.98, 40.02] }));
-  assert.equal(url.hostname, "api-coverages.idee.es");
-  assert.equal(url.searchParams.get("bbox"), "-4.000000,40.000000,-3.980000,40.020000");
-  assert.equal(url.searchParams.get("f"), "json");
+  assert.equal(
+    buildIdeeCoverageUrl({ bbox: [-4, 40, -3.98, 40.02], padDeg: 0 }),
+    "https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_4258_25_PB/coverage?subset=Long(-4.000000:-3.980000),Lat(40.000000:40.020000)&f=json",
+  );
+  assert.match(buildIdeeCoverageUrl({ bbox: [-4, 40, -3.98, 40.02] }), /Long\(-4\.000500:-3\.979500\),Lat\(39\.999500:40\.020500\)/);
   const tiles = coverageTiles([{ latitude: 40.005, longitude: -3.995 }, { latitude: 40.035, longitude: -3.965 }]);
   assert.ok(tiles.length >= 2 && tiles.length <= 8);
   assert.ok(tiles.every(([w, s, e, n]) => e > w && n > s));

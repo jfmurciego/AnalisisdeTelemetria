@@ -17,9 +17,12 @@ contrato `RoutePoint` (`lib/domain/types.ts`) que usan el gradiente, el modelo f
 | Cota del terreno | IGN MDT05 (LiDAR) | API-Coverages OGC (`api-coverages.idee.es`, CoverageJSON) | CC BY 4.0, "© Instituto Geográfico Nacional" |
 | Cota del terreno (offline) | CNIG MDT05/MDT25 por hoja MTN50 | Centro de Descargas; ASC o GeoTIFF → `gdal_translate -of AAIGrid` | CC BY 4.0 |
 
-La colección por defecto es `EL.ElevationGridCoverage_25830_5_PB` (peninsular y Baleares, 5 m, ETRS89/UTM30).
-La sintaxis `bbox=` + `f=json` es la de OGC API – Coverages; debe confirmarse en `/openapi` del servicio
-antes de una descarga masiva, y `--idee-collection` permite cambiar a una colección de 25 m.
+La colección por defecto es `EL.ElevationGridCoverage_4258_25_PB` (MDT25 peninsular y Baleares, ETRS89
+geográficas); `EL.ElevationGridCoverage_4258_5_PB` da 5 m con teselas ~50 veces más pesadas. Verificado el
+2026-12-18: el servicio acepta `subset=Long(o:e),Lat(s:n)&f=json` (`bbox=` responde 500) y devuelve nula la
+columna oeste y la fila sur de cada recorte, por lo que las teselas se piden con 0,0005° de solape.
+`scripts/dem/fetch-idee-corridor.ts` descarga el corredor de una carretera a un directorio reutilizable
+(Node necesita `NODE_USE_ENV_PROXY=1` detrás de un proxy).
 
 ### Fuentes alternativas (sin Overpass ni IGN)
 
@@ -105,7 +108,11 @@ peaje Villalba–Adanero lleva esa referencia; si sus hitos usan otra numeració
 rechazará como incoherentes (`sources.pk.rejected`) y ese tramo se interpolará entre anclas A-6.
 Revise `warnings` y `alternativeChains`: una carretera fragmentada en OSM produce varias cadenas.
 
-## Primeros resultados (Overture 2026-12-16 + GLO-30)
+## Primeros resultados (Overture 2026-12-16 + MDT25 IGN, respaldo GLO-30)
+
+El MDT25 del IGN y GLO-30 coinciden en la A-6 con diferencia mediana de 0,4–0,6 m (p5–p95 ±2 m). El
+desnivel acumulado con el IGN es 1–4 % menor (GLO-30 es un DSM con más ruido). GLO-30 solo rellena las
+muestras sin dato del IGN (conectores fuera del corredor descargado).
 
 | Autovía | Creciente | Decreciente | Cota máx. | Contraste |
 |---|---|---|---|---|
