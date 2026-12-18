@@ -36,7 +36,7 @@
 import { batteryToFuelL, kphToMs, segmentEnergy, type VehiclePhysicsParams } from "../model/vehicle-physics.ts";
 import { buildAdaptiveSegments, type ProfilePoint } from "./speed-profile.ts";
 
-export const CRUISE_PLAN_VERSION = "0.5.1";
+export const CRUISE_PLAN_VERSION = "0.6.0";
 
 export type CruiseMode = "consumo" | "tiempo" | "coste";
 
@@ -59,6 +59,9 @@ export interface CruisePlanOptions {
   mode?: CruiseMode;
   belowKph?: number;
   aboveKph?: number;
+  /** Rango absoluto de búsqueda en km/h; si se da, sustituye a la banda alrededor de V. */
+  minKph?: number;
+  maxKph?: number;
   stepKph?: number;
   fuelPricePerUnit?: number;
   valueOfTimeEurPerH?: number;
@@ -233,7 +236,9 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
   const penalty = options.changePenalty ?? 0.0005;
   const decide = options.decisionParams ?? params;
   const grid: number[] = [];
-  for (let v = kph - below; v <= kph + above; v += stepKph) if (v >= 40) grid.push(v);
+  const lo = options.minKph ?? kph - below;
+  const hi = options.maxKph ?? kph + above;
+  for (let v = lo; v <= hi; v += stepKph) if (v >= 40) grid.push(v);
   if (!grid.includes(kph)) {
     grid.push(kph);
     grid.sort((a, b) => a - b);

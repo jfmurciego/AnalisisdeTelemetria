@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
+import { KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, KIA_HEV_V4, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { GENERIC_COMPACT_HEV } from "../lib/model/vehicle-physics.ts";
 import { constantSweep, energyOf, planCruise, rasantesFromCells, sweetSpot, type Cell } from "../lib/optimizer/cruise-plan.ts";
 import { buildAdaptiveSegments, buildSegments } from "../lib/optimizer/speed-profile.ts";
@@ -97,4 +97,13 @@ test("the band limits the search: a wider band lets a speed outside the old band
   assert.ok(narrow.blocks.some((b) => b.bandLimited), "la banda estrecha recorta y se marca");
   const flat = planCruise(GENERIC_COMPACT_HEV, run(400, 0), 120, { mode: "consumo" });
   assert.ok(flat.blocks.every((b) => !b.bandLimited));
+});
+
+test("Kia v4 in coste mode over 60–150 km/h: valuing time less brings the climb down to about 100", () => {
+  const opts = { mode: "coste" as const, minKph: 60, maxKph: 150, fuelPricePerUnit: 1.55 };
+  const cheap = planCruise(KIA_HEV_V4, motaClimb(), 120, { ...opts, valueOfTimeEurPerH: 10 });
+  const dear = planCruise(KIA_HEV_V4, motaClimb(), 120, { ...opts, valueOfTimeEurPerH: 15 });
+  assert.ok(cheap.speeds[130] <= 106 && cheap.speeds[130] >= 90, `subida a ${cheap.speeds[130]}`);
+  assert.ok(dear.speeds[130] > cheap.speeds[130]);
+  assert.ok(cheap.tot.energy < cheap.fixed.energy);
 });

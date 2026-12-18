@@ -1,7 +1,7 @@
 // Entrada del motor del mapa: reexpone el núcleo único (lib/optimizer/cruise-plan.ts y
 // lib/model/*) con la forma que usa la página. `scripts/build-speed-map-engine.ts` lo
 // empaqueta en tools/speed-map/engine.js (generado, no versionado).
-import { GENERIC_BEV, GENERIC_COMPACT_DIESEL, GENERIC_SMALL_GASOLINE, GENERIC_SUV_GASOLINE, KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, REFERENCE_ENERGY_PRICES } from "../../lib/model/vehicle-catalog.ts";
+import { GENERIC_BEV, GENERIC_COMPACT_DIESEL, GENERIC_SMALL_GASOLINE, GENERIC_SUV_GASOLINE, KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, KIA_HEV_V4, REFERENCE_ENERGY_PRICES } from "../../lib/model/vehicle-catalog.ts";
 import { GENERIC_COMPACT_HEV, type VehiclePhysicsParams } from "../../lib/model/vehicle-physics.ts";
 import { CLASS_LABEL, CRUISE_PLAN_VERSION, constantSweep, energyOf, gradeClass, planCruise, rasantesFromCells, sweetSpot, type Cell, type CruiseMode, type Rasante } from "../../lib/optimizer/cruise-plan.ts";
 
@@ -17,9 +17,10 @@ export interface MapVehicle extends VehiclePhysicsParams {
 
 const withPrice = (v: VehiclePhysicsParams, extra: Partial<MapVehicle> = {}): MapVehicle => ({ ...v, energyUnit: v.energyUnit ?? "L", price: REFERENCE_ENERGY_PRICES[v.id] ?? 1.55, ...extra });
 
-/** "Tu Kia" (calibrado con la pasada La Bañeza–Madrid) primero: es el coche por defecto. */
+/** Tu Kia v4 (marchas y régimen, pasada del 5-9) primero: es el coche por defecto. El v3 lineal queda para comparar. */
 export const VEHICLES: MapVehicle[] = [
-  withPrice(KIA_HEV_FITTED, { label: "Tu Kia híbrido (calibrado con tus pasadas)", decision: KIA_HEV_FITTED_DECISION, validKph: [100, 135] }),
+  withPrice(KIA_HEV_V4, { label: "Tu Kia híbrido v4 (marchas y régimen, pasada del 5-9)", validKph: [85, 140] }),
+  withPrice(KIA_HEV_FITTED, { label: "Tu Kia híbrido v3 (lineal, para comparar)", decision: KIA_HEV_FITTED_DECISION, validKph: [100, 135] }),
   withPrice(GENERIC_COMPACT_HEV),
   withPrice(GENERIC_SMALL_GASOLINE),
   withPrice(GENERIC_COMPACT_DIESEL),
@@ -48,7 +49,7 @@ export function sweep(p: MapVehicle, cells: MapCell[], from: number, to: number)
 let cacheKey = "";
 let cacheRasantes: Rasante[] = [];
 
-export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { mode?: CruiseMode; below?: number; above?: number; price?: number; vot?: number; overrides?: Record<number, number> } = {}) {
+export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { mode?: CruiseMode; below?: number; above?: number; min?: number; max?: number; price?: number; vot?: number; overrides?: Record<number, number> } = {}) {
   const cs = toCells(cells);
   let sum = 0;
   for (const c of cs) sum += c.gradePct * 7 + (c.speedLimitKph ?? 0);
@@ -61,6 +62,8 @@ export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { 
     mode: opts.mode,
     belowKph: opts.below,
     aboveKph: opts.above,
+    minKph: opts.min,
+    maxKph: opts.max,
     fuelPricePerUnit: opts.price,
     valueOfTimeEurPerH: opts.vot,
     overrides: opts.overrides,
