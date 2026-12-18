@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { calibrateWillans, type SteadySample } from "../lib/model/calibration.ts";
-import { GENERIC_COMPACT_HEV, neutralGradePct, segmentEnergy, steadyConsumptionL100, steadyFuelRateLph } from "../lib/model/vehicle-physics.ts";
+import { KIA_HEV_V4 } from "../lib/model/vehicle-catalog.ts";
+import { GENERIC_COMPACT_HEV, neutralGradePct, segmentEnergy, selectGear, steadyConsumptionL100, steadyFuelRateLph } from "../lib/model/vehicle-physics.ts";
 import { buildSpeedCues } from "../lib/optimizer/cues.ts";
 import { buildAdaptiveSegments, buildSegments, constantSpeedPlan, evaluatePlan, cruiseBand, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
 import { breakEvenValueOfTime, speedCostTable } from "../lib/optimizer/sweet-spot.ts";
@@ -213,4 +214,15 @@ test("evaluatePlan re-measures a decided plan with another model without changin
   const measured = evaluatePlan(other, decided, objective, 120);
   assert.deepEqual(measured.segments.map((s) => s.speedKph), decided.segments.map((s) => s.speedKph));
   assert.ok(measured.totals.fuelL > decided.totals.fuelL);
+});
+
+test("Kia v4: gear follows the torque observed in the 5-9 pass and a climb costs friction as well as power", () => {
+  const e = KIA_HEV_V4.gearedEngine!;
+  assert.equal(selectGear(e, 120, 18_000).gear, 0, "llano a 120: 6ª");
+  assert.equal(selectGear(e, 120, 33_000).gear, 1, "≈ 3 % a 120: 5ª");
+  assert.equal(selectGear(e, 108, 40_000).gear, 2, "rampa fuerte: 4ª");
+  const flat = segmentEnergy(KIA_HEV_V4, 1000, 0, 120 / 3.6).fuelL;
+  const climb = segmentEnergy(KIA_HEV_V4, 1000, 4, 120 / 3.6).fuelL;
+  assert.ok(Math.abs(flat - 0.0583) < 5e-4 && Math.abs(climb - 0.1175) < 5e-4);
+  assert.equal(segmentEnergy(KIA_HEV_V4, 1000, -5, 120 / 3.6).fuelL, 0, "motor apagado en bajada fuerte");
 });

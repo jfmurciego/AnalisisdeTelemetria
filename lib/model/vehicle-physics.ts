@@ -79,8 +79,48 @@ export interface VehiclePhysicsParams {
   fuelLhvJPerL: number;
   /** Unidad del portador de energía: litros de combustible o kWh de batería (eléctricos). */
   energyUnit?: "L" | "kWh";
+  /**
+   * Modelo de motor con marchas (sustituye a η_marginal, k₂, codo y P_base si está presente):
+   *   marcha = la más larga cuyo par P_rueda/ω no pasa `maxTorqueNm` y cuyo régimen ≥ `minRpm`
+   *   P_fricción = FMEP(N)·V_d·N/120, FMEP = a + b·N + c·N² bar (N en miles de rpm)
+   *   E_comb = (E_rueda⁺/η_transmisión + P_fricción·t) / η_indicado; 0 si E_rueda ≤ 0 y `engineOffWhenNoLoad`
+   * Reducir de marcha sube el régimen y con él la fricción: subir rápido cuesta más de lo
+   * que dice la potencia sola.
+   */
+  gearedEngine?: GearedEngine;
   source: ParameterSource;
   notes: string[];
+}
+
+export interface GearedEngine {
+  /** km/h por cada 1000 rpm, de la marcha más larga a la más corta. */
+  kphPer1000Rpm: number[];
+  /** Par máximo antes de reducir (P_rueda/ω del motor), Nm, una por marcha; la última no tiene límite. */
+  maxTorqueNm: number[];
+  minRpm: number;
+  displacementL: number;
+  /** Coeficientes a, b, c de FMEP en bar con N en miles de rpm. */
+  fmepBar: [number, number, number];
+  indicatedEfficiency: number;
+  drivetrainEfficiency: number;
+}
+
+/** Marcha (índice desde la más larga) y régimen a `kph` con `wheelPowerW` en rueda. */
+export function selectGear(e: GearedEngine, kph: number, wheelPowerW: number): { gear: number; rpm: number } {
+  const last = e.kphPer1000Rpm.length - 1;
+  for (let g = 0; g <= last; g += 1) {
+    const rpm = (kph / e.kphPer1000Rpm[g]) * 1000;
+    const torque = Math.max(wheelPowerW, 0) / ((rpm * 2 * Math.PI) / 60);
+    if ((g === last || torque <= e.maxTorqueNm[g]) && rpm >= e.minRpm) return { gear: g, rpm };
+  }
+  return { gear: last, rpm: (kph / e.kphPer1000Rpm[last]) * 1000 };
+}
+
+/** Potencia de fricción del motor a `rpm`, W. */
+export function frictionPowerW(e: GearedEngine, rpm: number): number {
+  const n = rpm / 1000;
+  const [a, b, c] = e.fmepBar;
+  return ((a + b * n + c * n * n) * 1e5 * (e.displacementL / 1000) * rpm) / 120;
 }
 
 export interface Environment {
@@ -199,6 +239,14 @@ export function segmentEnergy(
   const negativeJ = Math.max(-wheelEnergyJ, 0);
   const wheelPowerW = positiveJ / timeS;
   const aboveKneeW = params.highLoadKneeW === undefined ? 0 : Math.max(0, wheelPowerW - params.highLoadKneeW);
+  if (params.gearedEngine) {
+    const e = params.gearedEngine;
+    const { rpm } = selectGear(e, speedMs * 3.6, wheelPowerW);
+    const off = params.engineOffWhenNoLoad && positiveJ <= 0;
+    const fuelJ = off ? 0 : (positiveJ / e.drivetrainEfficiency + frictionPowerW(e, rpm) * timeS) / e.indicatedEfficiency;
+    const regenJ = negativeJ * params.regenEfficiency;
+    return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
+  }
   const fuelJ =
     positiveJ / params.marginalEfficiency +
     (params.quadraticLossPerW ?? 0) * wheelPowerW * wheelPowerW * timeS +
