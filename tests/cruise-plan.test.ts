@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { GENERIC_COMPACT_HEV } from "../lib/model/vehicle-physics.ts";
-import { constantSweep, planCruise, rasantesFromCells, sweetSpot, type Cell } from "../lib/optimizer/cruise-plan.ts";
+import { constantSweep, energyOf, planCruise, rasantesFromCells, sweetSpot, type Cell } from "../lib/optimizer/cruise-plan.ts";
 import { buildAdaptiveSegments, buildSegments } from "../lib/optimizer/speed-profile.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -30,10 +30,11 @@ test("a 400 m crest is its own rasante", () => {
 });
 
 for (const [name, p, decide] of [["generic HEV", GENERIC_COMPACT_HEV, undefined], ["Kia fitted (decides with its convex variant)", KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION]] as const) {
-  test(`consumo (${name}): same arrival, no more fuel, slower on the climb, faster on the descent`, () => {
+  test(`consumo (${name}): same arrival, no more fuel, below the reference before the descent, faster on it`, () => {
     const plan = planCruise(p, hilly(), 120, { mode: "consumo", decisionParams: decide });
     assert.ok(plan.tot.time <= plan.fixed.time + 0.5);
     assert.ok(plan.tot.energy <= plan.fixed.energy + 1e-9);
+    // En el Kia (lineal) la subida va igual que el llano anterior: el tiempo ganado en la bajada se gasta donde sea.
     assert.ok(plan.speeds[150] < 120, "subida por debajo de la referencia");
     assert.ok(plan.speeds[350] > 120, "bajada por encima, sin recorte por límite");
     for (const b of plan.blocks) assert.ok(b.lengthM >= 300, "ninguna consigna de menos de 300 m");
@@ -67,4 +68,33 @@ test("sweep and sweet spot", () => {
   assert.equal(sweetSpot(rows, 1.55, 0).kph, 80);
   const mid = sweetSpot(rows, 1.55, 15).kph;
   assert.ok(mid > 80 && mid < 150);
+});
+
+/** 6 km llano, 1,8 km al +4 %, 400 m al −2 %, 6 km llano: la subida de La Mota del Marqués (A-6 creciente, PK 206,6–208,4). */
+const motaClimb = (): Cell[] => [...run(120, 0), ...run(36, 4), ...run(8, -2), ...run(120, 0)];
+
+test("linear Willans (Kia v3) is indifferent between slowing on a climb and on the flat; a high-load knee is not", () => {
+  const d = KIA_HEV_FITTED_DECISION;
+  const marginal = (g: number) => {
+    const a = energyOf(d, 1000, g, 120);
+    const b = energyOf(d, 1000, g, 121);
+    return (b.energy - a.energy) / (a.time - b.time);
+  };
+  assert.ok(Math.abs(marginal(4) - marginal(0)) < 1e-9, "mismo coste por segundo ganado en llano y al 4 %");
+  const kia = planCruise(KIA_HEV_FITTED, motaClimb(), 120, { mode: "consumo", decisionParams: d });
+  assert.equal(kia.speeds[130], 120, "sin bajada que pague el tiempo, el Kia no baja en la subida");
+  const knee = planCruise(GENERIC_COMPACT_HEV, motaClimb(), 120, { mode: "consumo" });
+  assert.ok(knee.speeds[130] < 120, "con codo de alta carga sí compensa subir más despacio");
+  assert.ok(knee.tot.energy < knee.fixed.energy && knee.tot.time <= knee.fixed.time + 0.5);
+});
+
+test("the band limits the search: a wider band lets a speed outside the old band win, and bandLimited says so", () => {
+  const steep = (): Cell[] => [...run(120, 0), ...run(60, 6), ...run(120, 0)];
+  const narrow = planCruise(GENERIC_COMPACT_HEV, steep(), 120, { mode: "coste", fuelPricePerUnit: 1.55, valueOfTimeEurPerH: 0, belowKph: 5, aboveKph: 5 });
+  const wide = planCruise(GENERIC_COMPACT_HEV, steep(), 120, { mode: "coste", fuelPricePerUnit: 1.55, valueOfTimeEurPerH: 0, belowKph: 20, aboveKph: 20 });
+  assert.ok(Math.min(...wide.speeds) < 115, "gana una velocidad fuera de la banda ±5");
+  assert.ok(wide.tot.energy < narrow.tot.energy);
+  assert.ok(narrow.blocks.some((b) => b.bandLimited), "la banda estrecha recorta y se marca");
+  const flat = planCruise(GENERIC_COMPACT_HEV, run(400, 0), 120, { mode: "consumo" });
+  assert.ok(flat.blocks.every((b) => !b.bandLimited));
 });

@@ -23,12 +23,20 @@
  * el motor sin carga, lo que no es convexo y haría que la programación dinámica alternara
  * acelerar y planear; se decide con su variante convexa y se muestran los litros del ajuste.
  * El límite legal no recorta la banda: solo parte tramos y sirve para avisar.
+ *
+ * Banda: solo se evalúan velocidades en [V − abajo, V + arriba]. Si la consigna óptima cae en
+ * un extremo (`bandLimited`), con una banda más ancha podría ganar otra; el mapa permite ±20.
+ *
+ * Lectura de las subidas: con un modelo Willans lineal (k₂ = 0, sin codo, como el Kia v3) el
+ * coste de ganar un segundo es el mismo en llano que en subida mientras la potencia en rueda es
+ * positiva. Entonces la velocidad en una subida es un empate con el llano, no una recomendación
+ * de bajar: el ahorro sale de las bajadas, donde la potencia en rueda sería negativa.
  */
 
 import { batteryToFuelL, kphToMs, segmentEnergy, type VehiclePhysicsParams } from "../model/vehicle-physics.ts";
 import { buildAdaptiveSegments, type ProfilePoint } from "./speed-profile.ts";
 
-export const CRUISE_PLAN_VERSION = "0.5.0";
+export const CRUISE_PLAN_VERSION = "0.5.1";
 
 export type CruiseMode = "consumo" | "tiempo" | "coste";
 
@@ -78,6 +86,8 @@ export interface CruiseBlock {
   kph: number;
   optimalKph: number;
   manual: number;
+  /** La consigna óptima está en un extremo de la banda evaluada: una banda más ancha podría cambiarla. */
+  bandLimited: boolean;
   energy: number;
   time: number;
   energyFixed: number;
@@ -317,7 +327,7 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
       if (s.lengthM > main.lengthM) main = s;
     }
     const gradePct = (100 * rise) / lengthM;
-    return { from: g.from, to: g.to, lengthM, gradePct, climbM: up, descentM: down, cls: gradeClass(gradePct), rasantes: g.segs.length, mainGradePct: main.gradePct, mainLengthM: main.lengthM, kph: kphs[g.segs[0]], optimalKph: g.opt, manual: overrides[g.from] ?? 0, energy, time, energyFixed, timeFixed };
+    return { from: g.from, to: g.to, lengthM, gradePct, climbM: up, descentM: down, cls: gradeClass(gradePct), rasantes: g.segs.length, mainGradePct: main.gradePct, mainLengthM: main.lengthM, kph: kphs[g.segs[0]], optimalKph: g.opt, manual: overrides[g.from] ?? 0, bandLimited: g.opt === grid[0] || g.opt === grid[grid.length - 1], energy, time, energyFixed, timeFixed };
   });
   const tot = blocks.reduce((a, b) => ({ energy: a.energy + b.energy, time: a.time + b.time }), { energy: 0, time: 0 });
   return { blocks, speeds, rasantes: segs.length, tot, fixed, version: CRUISE_PLAN_VERSION };
