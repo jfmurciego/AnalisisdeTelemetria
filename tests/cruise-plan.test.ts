@@ -107,3 +107,8 @@ test("Kia v4 in coste mode over 60–150 km/h: valuing time less brings the clim
   assert.ok(dear.speeds[130] > cheap.speeds[130]);
   assert.ok(cheap.tot.energy < cheap.fixed.energy);
 });
+
+test("energySteady: a slower consigna never shows more steady consumption than the reference on a climb", () => {
+  const plan = planCruise(KIA_HEV_V4, motaClimb(), 120, { mode: "coste", minKph: 60, maxKph: 150, fuelPricePerUnit: 1.55, valueOfTimeEurPerH: 10 });
+  for (const b of plan.blocks) if (b.kph < 120 && b.gradePct > 1) assert.ok(b.energySteady < b.energyFixed);
+});

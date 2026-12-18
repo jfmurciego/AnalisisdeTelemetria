@@ -95,6 +95,8 @@ export interface CruiseBlock {
   time: number;
   energyFixed: number;
   timeFixed: number;
+  /** Energía a la consigna sin transiciones (cada tramo de rasante a su velocidad, entrando ya a ella). */
+  energySteady: number;
 }
 
 export interface Totals {
@@ -309,6 +311,7 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
     let time = 0;
     let energyFixed = 0;
     let timeFixed = 0;
+    let energySteady = 0;
     let rise = 0;
     let up = 0;
     let down = 0;
@@ -321,6 +324,7 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
       energy += r.energy;
       time += r.time;
       energyFixed += f.energy;
+      energySteady += energyOf(params, s.lengthM, s.gradePct, kphs[i]).energy;
       timeFixed += f.time;
       for (let c = s.from; c < s.to; c += 1) {
         const dz = (cells[c].gradePct * cells[c].lengthM) / 100;
@@ -332,7 +336,7 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
       if (s.lengthM > main.lengthM) main = s;
     }
     const gradePct = (100 * rise) / lengthM;
-    return { from: g.from, to: g.to, lengthM, gradePct, climbM: up, descentM: down, cls: gradeClass(gradePct), rasantes: g.segs.length, mainGradePct: main.gradePct, mainLengthM: main.lengthM, kph: kphs[g.segs[0]], optimalKph: g.opt, manual: overrides[g.from] ?? 0, bandLimited: g.opt === grid[0] || g.opt === grid[grid.length - 1], energy, time, energyFixed, timeFixed };
+    return { from: g.from, to: g.to, lengthM, gradePct, climbM: up, descentM: down, cls: gradeClass(gradePct), rasantes: g.segs.length, mainGradePct: main.gradePct, mainLengthM: main.lengthM, kph: kphs[g.segs[0]], optimalKph: g.opt, manual: overrides[g.from] ?? 0, bandLimited: g.opt === grid[0] || g.opt === grid[grid.length - 1], energy, time, energyFixed, timeFixed, energySteady };
   });
   const tot = blocks.reduce((a, b) => ({ energy: a.energy + b.energy, time: a.time + b.time }), { energy: 0, time: 0 });
   return { blocks, speeds, rasantes: segs.length, tot, fixed, version: CRUISE_PLAN_VERSION };
