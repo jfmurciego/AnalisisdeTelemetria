@@ -5,7 +5,6 @@ import { VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { batteryToFuelL, segmentEnergy } from "../lib/model/vehicle-physics.ts";
 import { buildSegments, optimizeSpeedProfile } from "../lib/optimizer/speed-profile.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
-// @ts-expect-error módulo JavaScript del navegador sin tipos
 import * as engine from "../tools/speed-map/engine.js";
 
 async function route() {
@@ -75,6 +74,7 @@ test("terrain plan: flat keeps the chosen speed, steep descents let it run, over
   assert.equal(at(79), 118);
   for (const b of plan.blocks) assert.ok(b.lengthM >= 1000);
   const climb = plan.blocks.find((b: { gradePct: number }) => b.gradePct > 3);
+  assert.ok(climb);
   const tweaked = engine.terrainPlan(p, segs, 118, 1.55, 15, { [climb.from]: 3 });
   assert.equal(tweaked.speeds[30], at(30) + 3);
 });
