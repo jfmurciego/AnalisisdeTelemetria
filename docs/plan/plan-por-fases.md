@@ -12,11 +12,15 @@ Cada fase termina con un criterio de salida medible. No se pasa a la siguiente s
 
 **Salida:** `main` contiene perfiles, optimizador y mapa en un estado verificable con `pnpm verify`.
 
-## Fase 1 · Medir el coche (2–4 semanas, depende de las salidas)
+## Fase 1 · Medir el coche (en curso)
 
-- Grabar al menos 4 pasadas de la A-6 (2 por sentido) con OBD y GPS sincronizados.
-- Alinear cada pasada al perfil y obtener pendiente real por punto.
-- Ajustar la curva consumo-potencia con estados del tren motriz (ADR-0012). Validar con una pasada no usada.
+Hecho (2026-12-18): la pasada La Bañeza–Madrid del 5 de septiembre (A-6, con GPS) se alineó con el perfil y sirvió para el primer ajuste. El motor se apaga sin demanda, no hay codo de alta carga hasta 42 kW y el consumo es casi plano entre 105 y 125 km/h (PR 4). El resto de sesiones de `input/` no son de autovía o no traen GPS.
+
+Pendiente:
+
+- **Validación**: una pasada de la A-6 no usada para calibrar, a ser posible en el otro sentido (Madrid → La Bañeza), con GPS.
+- **Alta carga**: una pasada con rampas largas por encima de 42 kW (Guadarrama, Manzanal, Piedrafita) para confirmar o descartar el codo.
+- **Curva por velocidad**: dos tramos llanos repetidos a consignas fijas distintas (p. ej. 110 y 130) para medir la pendiente de la curva sin mezclar terreno.
 - Repetir la auditoría con el modelo calibrado.
 
 **Salida:** error de consumo < 5 % en la pasada de validación y una cifra medida, no supuesta, de cuánto se ahorra variando la velocidad con el terreno.
@@ -60,6 +64,6 @@ Cada fase termina con un criterio de salida medible. No se pasa a la siguiente s
 
 | Necesidad | Quién | Cuándo |
 |---|---|---|
-| Pasadas con OBD + GPS | Jesús | Antes de la fase 1 |
+| Pasadas de validación, alta carga y consignas fijas, con OBD + GPS | Jesús | Para cerrar la fase 1 |
 | Acceso a descargas del CNIG (IGR-RT, MDT05) desde el entorno de cálculo | Configuración del entorno | Antes de la fase 3 |
 | Autorización para publicar en Zenodo y licencia | Jesús | Fase 4 |
