@@ -47,12 +47,23 @@ El mapa **no sustituye a las señales**. Los límites de velocidad se muestran c
 5. **Se estima el gasto del coche** en cada trozo según su peso, su forma, la resistencia de los neumáticos, el rendimiento del motor y la pendiente.
 6. **Se busca la combinación de velocidades** que cumple tu objetivo (mismo tiempo con menos gasto, o lo contrario), contando también lo que cuesta acelerar y frenar entre un trozo y el siguiente.
 
+## Lo que hemos aprendido con datos reales
+
+Una pasada real con un Kia híbrido por la A-6 hacia Madrid (registro del coche con GPS, que no se publica) se comparó con lo que predice el modelo. Conclusiones, de momento con un solo viaje:
+
+- **En bajada el motor de gasolina se apaga.** Cuando el coche no necesita empujar, el consumo es cero.
+- **No se ve pérdida de rendimiento al apretar más el motor**, al menos hasta unos 40 kW de potencia en rueda, que es lo máximo que se usó en ese viaje. Por encima no hay datos todavía.
+- **En llano el consumo cambia poco entre 105 y 125 km/h**: entre 6,0 y 6,4 litros cada 100 km.
+- **Cuánto se ahorra depende mucho del coche.** Con los coches tipo del modelo, aceptar un 2 % más de tiempo ahorra entre un 3 % y un 8 % de combustible. Con el modelo ajustado al Kia, en la A-6, aceptar un 5 % más de tiempo ahorra solo un 2 % aproximadamente.
+
+Hacen falta más viajes, con subidas largas y a velocidades fijas distintas, para confirmarlo.
+
 ## Limitaciones
 
 Conviene leerlas antes de fiarse de un número.
 
 - **Los tramos todavía son largos.** El cálculo agrupa la carretera en bloques de al menos 1 kilómetro y clasifica el terreno en siete tipos de pendiente. Una subida corta o un cambio de rasante breve pueden quedar diluidos dentro de un bloque. Se está revisando para trabajar con más detalle donde el terreno cambia y agrupar solo donde es homogéneo.
-- **Los cambios de velocidad propuestos son pequeños.** Con el modelo actual, la pendiente mueve el óptimo unos 3–4 km/h en subidas fuertes y 6–10 km/h en bajadas fuertes. Un conductor experto varía bastante más. Puede que el modelo subestime el efecto de la pendiente; es uno de los puntos en auditoría.
+- **Los cambios de velocidad propuestos son pequeños.** La versión publicada del mapa mueve el óptimo unos 3–4 km/h en subidas fuertes y 6–10 km/h en bajadas fuertes, menos de lo que varía un conductor experto. La versión en revisión trabaja con tramos que siguen la rasante y baja 11–15 km/h en subidas fuertes con los coches tipo; con el Kia real el beneficio medido es menor (ver arriba).
 - **El punto kilométrico es aproximado.** Es la distancia recorrida desde el inicio del trazado, no el PK oficial de los hitos. Puede diferir varios kilómetros del cartel.
 - **Algunas carreteras están incompletas.** La A-8 en un sentido solo cubre Bilbao–Asturias; la A-11 y la A-40 son tramos discontinuos.
 - **El coche "ajustado" se calibró sin pendiente.** Los datos reales del Kia no tenían posición GPS continua, así que el ajuste supone que subidas y bajadas se compensan.
@@ -85,7 +96,7 @@ Este trabajo se apoya en datos abiertos. Cualquier reutilización debe mantener 
 ## Licencia
 
 - **Código:** [MIT](LICENSE).
-- **Datos derivados** (perfiles y datos del mapa): [ODbL 1.0](docs/zenodo/LICENCIA-DATOS.md), obligatoria porque derivan de OpenStreetMap.
+- **Datos derivados** (perfiles, datos del mapa, planes de velocidad y avisos): [ODbL 1.0](docs/zenodo/LICENCIA-DATOS.md), obligatoria porque derivan de OpenStreetMap.
 
 ## Cómo citar
 

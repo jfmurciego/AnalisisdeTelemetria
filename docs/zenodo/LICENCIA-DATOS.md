@@ -1,6 +1,6 @@
 # Licencia de los datos derivados
 
-Los perfiles de carretera y los datos del mapa que publica este proyecto se distribuyen bajo la
+Los perfiles de carretera, los datos del mapa y los planes de velocidad y avisos por tramo que publica este proyecto se distribuyen bajo la
 **Open Database License (ODbL) 1.0**: <https://opendatacommons.org/licenses/odbl/1-0/>.
 
 ## Por qué ODbL
@@ -12,7 +12,8 @@ permisivas.
 
 Lo que se puede hacer: copiar, redistribuir, adaptar y usar con cualquier fin, también comercial.
 Lo que hay que respetar: citar las fuentes de abajo y, si se publica una base de datos derivada,
-hacerlo también con ODbL.
+hacerlo también con ODbL. Los planes y avisos calculados sobre estos perfiles son también obra
+derivada de OpenStreetMap y heredan la ODbL.
 
 ## Atribuciones obligatorias
 
