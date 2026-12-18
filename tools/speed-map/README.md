@@ -27,19 +27,19 @@ El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se 
 - **En bajadas fuertes** (más del 3–4 % yendo a 120), la cuesta empuja más de lo que frena el aire. A velocidad fija, el coche tendría que frenar y esa energía se pierde. Compensa dejarlo correr y llegar a la bajada algo más despacio.
 - **En subidas fuertes**, cuando el motor tiene que dar mucha potencia (más de unos 40 kW en las ruedas), rinde peor. Compensa aflojar.
 - **En llano y en pendientes suaves** casi no compensa variar. Ir más rápido en un sitio para ir más despacio en otro gasta más por el aire.
-- **Ahorro típico a la misma hora de llegada**: alrededor de un 0,5 % en la meseta (Collado Villalba → La Bañeza) y entre un 4 y un 6 % en puertos como Manzanal y Piedrafita (La Bañeza → Becerreá). Lo que de verdad mueve el consumo es la velocidad de referencia: ir a 115 en vez de 120 ahorra cerca de un 5 % y cuesta unos 6 minutos en 265 km.
+- **Ahorro típico a la misma hora de llegada** con tu Kia: prácticamente nulo en la meseta (Collado Villalba → La Bañeza), porque el motor ya se apaga solo en las bajadas, y de unos 0,16 L (cerca de un 2 %) en los puertos de Manzanal y Piedrafita (La Bañeza → Becerreá). Lo que de verdad mueve el consumo es la velocidad de referencia: ir a 115 en vez de 120 ahorra cerca de un 3 % y cuesta unos 6 minutos en 265 km.
 
 ## Tu coche ("Tu Kia")
 
 Es el coche por defecto y está calibrado con tus pasadas de Car Scanner. La pasada La Bañeza–Madrid se colocó sobre el perfil de la A-6, haciendo coincidir el consumo medido con el que predice la cuesta. De ahí sale el modelo:
 
-- con el motor en marcha, el consumo es de unos 1,16 + 0,178 × potencia en las ruedas (kW) + 0,025 × velocidad (km/h) litros por hora;
+- con el motor en marcha, el consumo es de unos 1,84 + 0,31 × potencia en las ruedas (kW) litros por hora (rendimiento sostenido del 36 %, medido en ventanas de 2 minutos, porque la batería cubre los repechos cortos);
 - sin carga, el motor se apaga;
-- no se ha visto pérdida de rendimiento hasta 42 kW.
+- en llano sale 5,4 L/100 km a 100 km/h, 6,05 a 120 y 7,6 a 150.
 
 Para decidir las consignas se usa una variante sin apagado de motor, porque con el apagado el optimizador alternaría acelerar y soltar sin sentido. Los litros que ves son los del ajuste.
 
-**Límite importante**: casi todo lo medido está entre 100 y 135 km/h. Fuera de ese rango la curva es una extrapolación. El mapa lo avisa, y entonces el *sweet spot* no es fiable. Con este ajuste la curva de consumo es muy plana con la velocidad, y por eso el plan casi no varía la consigna. Para afinarlo hacen falta pasadas a velocidad constante a 100, 110, 130 y 140 km/h.
+**Límite importante**: casi todo lo medido está entre 100 y 135 km/h. Fuera de ese rango la curva es una extrapolación. El mapa lo avisa, y entonces el *sweet spot* no es fiable. Como el motor ya se apaga en las bajadas, variar la consigna a igual hora de llegada apenas ahorra en la meseta; en los puertos sí rinde algo. Para afinarlo hacen falta pasadas a velocidad constante a 100, 110, 130 y 140 km/h.
 
 El resto de coches son perfiles genéricos.
 

@@ -176,6 +176,44 @@ function evaluateRasantes(p: VehiclePhysicsParams, segs: Rasante[], kphs: number
   return { energy, time };
 }
 
+/**
+ * Une las consignas de menos de `minHoldM` a la vecina de velocidad más parecida.
+ * Devuelve una velocidad por tramo de rasante y los grupos (consignas) resultantes.
+ */
+function holdGroups(segs: Rasante[], k: number[], minHoldM: number): { k: number[]; groups: { from: number; to: number; opt: number; segs: number[] }[] } {
+  const groups: { from: number; to: number; opt: number; segs: number[] }[] = [];
+  segs.forEach((g, i) => {
+    const last = groups[groups.length - 1];
+    if (last && last.opt === k[i]) {
+      last.to = g.to;
+      last.segs.push(i);
+    } else groups.push({ from: g.from, to: g.to, opt: k[i], segs: [i] });
+  });
+  const glen = (g: { segs: number[] }) => g.segs.reduce((a, i) => a + segs[i].lengthM, 0);
+  for (;;) {
+    let j = -1;
+    for (let i = 0; i < groups.length; i += 1) if (glen(groups[i]) < minHoldM && (j < 0 || glen(groups[i]) < glen(groups[j]))) j = i;
+    if (j < 0 || groups.length === 1) break;
+    const g = groups[j];
+    const l = groups[j - 1];
+    const r = groups[j + 1];
+    const into = !l ? r : !r ? l : Math.abs(l.opt - g.opt) <= Math.abs(r.opt - g.opt) ? l : r;
+    into.from = Math.min(into.from, g.from);
+    into.to = Math.max(into.to, g.to);
+    into.segs = into === l ? [...l.segs, ...g.segs] : [...g.segs, ...r.segs];
+    groups.splice(j, 1);
+    for (let i = groups.length - 1; i > 0; i -= 1)
+      if (groups[i].opt === groups[i - 1].opt) {
+        groups[i - 1].to = groups[i].to;
+        groups[i - 1].segs.push(...groups[i].segs);
+        groups.splice(i, 1);
+      }
+  }
+  const out = [...k];
+  for (const g of groups) for (const i of g.segs) out[i] = g.opt;
+  return { k: out, groups };
+}
+
 /** Plan de consignas para `cells` a la velocidad de referencia `kph`. */
 export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: number, options: CruisePlanOptions = {}): CruisePlan {
   const mode = options.mode ?? "consumo";
@@ -198,8 +236,10 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
     tot: Totals;
   }
   const seen: Candidate[] = [{ k: constant, tot: fixed }];
+  const minHold = options.minHoldM ?? 300;
+  // Cada candidato se evalúa ya con las consignas cortas unidas: lo que se elige es lo que se muestra.
   const run = (lambda: number): Candidate => {
-    const k = dp(decide, segs, grid, lambda, penalty, kph);
+    const k = holdGroups(segs, dp(decide, segs, grid, lambda, penalty, kph), minHold).k;
     const c = { k, tot: evaluateRasantes(params, segs, k, kph) };
     seen.push(c);
     return c;
@@ -241,42 +281,7 @@ export function planCruise(params: VehiclePhysicsParams, cells: Cell[], kph: num
     res = seen.filter(ok).reduce((x, y) => (y.tot.time < x.tot.time ? y : x));
   }
 
-  // Consignas y unión de las cortas.
-  interface Group {
-    from: number;
-    to: number;
-    opt: number;
-    segs: number[];
-  }
-  const groups: Group[] = [];
-  segs.forEach((g, i) => {
-    const last = groups[groups.length - 1];
-    if (last && last.opt === res.k[i]) {
-      last.to = g.to;
-      last.segs.push(i);
-    } else groups.push({ from: g.from, to: g.to, opt: res.k[i], segs: [i] });
-  });
-  const minHold = options.minHoldM ?? 300;
-  const glen = (g: Group) => g.segs.reduce((a, i) => a + segs[i].lengthM, 0);
-  for (;;) {
-    let k = -1;
-    for (let i = 0; i < groups.length; i += 1) if (glen(groups[i]) < minHold && (k < 0 || glen(groups[i]) < glen(groups[k]))) k = i;
-    if (k < 0 || groups.length === 1) break;
-    const g = groups[k];
-    const l = groups[k - 1];
-    const r = groups[k + 1];
-    const into = !l ? r : !r ? l : Math.abs(l.opt - g.opt) <= Math.abs(r.opt - g.opt) ? l : r;
-    into.from = Math.min(into.from, g.from);
-    into.to = Math.max(into.to, g.to);
-    into.segs = into === l ? [...l.segs, ...g.segs] : [...g.segs, ...r.segs];
-    groups.splice(k, 1);
-    for (let i = groups.length - 1; i > 0; i -= 1)
-      if (groups[i].opt === groups[i - 1].opt) {
-        groups[i - 1].to = groups[i].to;
-        groups[i - 1].segs.push(...groups[i].segs);
-        groups.splice(i, 1);
-      }
-  }
+  const { groups } = holdGroups(segs, res.k, minHold);
   const overrides = options.overrides ?? {};
   const kphs = segs.map(() => kph);
   for (const g of groups) for (const i of g.segs) kphs[i] = Math.max(40, g.opt + (overrides[g.from] ?? 0));
