@@ -42,7 +42,7 @@ El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se 
 ## Qué esperar (y por qué)
 
 - **En bajadas fuertes** (más del 3–4 % yendo a 120), la cuesta empuja más de lo que frena el aire. A velocidad fija, el coche tendría que frenar y esa energía se pierde. Compensa dejarlo correr y llegar a la bajada algo más despacio.
-- **En subidas fuertes**, cuando el motor tiene que dar mucha potencia (más de unos 40 kW en las ruedas), rinde peor. Compensa aflojar.
+- **En subidas fuertes** solo compensa aflojar si el motor rinde peor cuando da mucha potencia. En los coches genéricos se supone que sí (por encima de unos 40 kW en las ruedas). En tu Kia, tus datos no lo muestran: para él, ganar o perder un segundo cuesta lo mismo en subida que en llano, así que en las subidas la consigna apenas se mueve y el ahorro sale de las bajadas.
 - **En llano y en pendientes suaves** casi no compensa variar. Ir más rápido en un sitio para ir más despacio en otro gasta más por el aire.
 - **Ahorro típico a la misma hora de llegada** con tu Kia: prácticamente nulo en la meseta (Collado Villalba → La Bañeza), porque el motor ya se apaga solo en las bajadas, y de unos 0,16 L (cerca de un 2 %) en los puertos de Manzanal y Piedrafita (La Bañeza → Becerreá). Lo que de verdad mueve el consumo es la velocidad de referencia: ir a 115 en vez de 120 ahorra cerca de un 3 % y cuesta unos 6 minutos en 265 km.
 
