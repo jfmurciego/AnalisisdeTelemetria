@@ -1,82 +1,43 @@
-# Análisis de Telemetría
+# ¿A qué velocidad conviene ir por cada tramo de autovía?
 
-Plataforma privada y reproducible para convertir telemetría vehicular y contexto de ruta en análisis de eficiencia y waypoints de conducción explicables.
+Este proyecto responde a una pregunta sencilla: **si llevas el control de crucero puesto, qué velocidad conviene marcar en cada tramo de la carretera** para gastar menos combustible, llegar antes, o encontrar el equilibrio entre ambas cosas.
 
-## Objetivo
+La idea final es un copiloto que te avise por voz, como un navegador: *"En 400 metros, baja a 110: subida del 5 % durante 2 kilómetros"*, *"Ya puedes volver a 120"*.
 
-El flujo recibe cuatro familias de entrada:
+## Qué hace hoy
 
-1. **Vía:** geometría, PK, elevación, rasante y límites.
-2. **Vehículo:** telemetría, configuración mecánica, transmisión y PIDs.
-3. **Clima:** viento, temperatura, precipitación y presión.
-4. **Tráfico:** velocidades observadas, incidencias y nivel de servicio.
+1. **Lee los datos del coche.** Con una app de diagnóstico (Car Scanner) el coche registra velocidad, revoluciones y consumo cada segundo. El proyecto los limpia y calcula cuánto has gastado en cada tramo.
+2. **Conoce la carretera.** Tiene el perfil de 27 autovías españolas en ambos sentidos (más de 15.000 km): dónde sube, dónde baja y cuál es el límite de velocidad, a partir de datos públicos del Instituto Geográfico Nacional y de OpenStreetMap.
+3. **Calcula el consumo del coche en cada tramo** con la física del vehículo: resistencia del aire, de los neumáticos, la pendiente y cómo rinde el motor según lo exigido.
+4. **Propone la velocidad de cada tramo.** Prueba todas las velocidades posibles, tramo a tramo, y elige la combinación que cumple lo que le pidas:
+   - **Consumo:** gastar lo mínimo.
+   - **Tiempo:** llegar lo antes posible sin pasar del límite.
+   - **Equilibrio:** cuánto vale para ti una hora, y busca lo que sale más barato sumando combustible y tiempo.
+5. **Genera los avisos** con el punto kilométrico y las coordenadas, listos para un mapa o para leerlos en voz alta.
 
-Las normaliza sobre tiempo y distancia, aplica reglas de calidad, distingue hechos medidos de valores derivados y genera recomendaciones georreferenciadas. En vehículos automáticos recomienda principalmente velocidad y anticipación; solo propone marcha cuando la configuración declara transmisión manual o control manual autorizado.
+## Qué hemos aprendido hasta ahora
+
+Con modelos de coche genéricos (todavía no calibrados con un coche concreto):
+
+- **Lo que más ahorra es bajar un poco la velocidad media.** Aceptar llegar un 2 % más tarde (unos 6 minutos en Madrid–A Coruña) ahorra alrededor de un 3–5 % de combustible; un 5 % más tarde, en torno a un 7–9 %.
+- **Las subidas son donde más compensa aflojar.** Cuando el motor trabaja muy cargado (reduce marcha, sube de vueltas) cada kilómetro por hora extra sale caro. En subidas del 5–6 % la velocidad recomendada baja 11–15 km/h respecto al llano.
+- **El sentido de la marcha importa tanto como la carretera.** Por ejemplo, la A-67 cuesta 5,5 L/100 km bajando hacia Santander y 6,6 subiendo hacia la meseta.
+- **Cada hora extra al volante "te paga" entre 15 y 30 € de combustible**, según el coche. Si tu hora vale menos que eso, compensa ir algo más despacio.
+
+Informes completos en [`docs/analysis/`](docs/analysis/).
+
+## Lo que no hace
+
+- **No conduce el coche.** Solo sugiere. La señalización, el tráfico y el criterio del conductor mandan siempre.
+- **No recomienda superar los límites de velocidad.** Para análisis se puede calcular qué haría el coche "solo por física", pero los avisos al conductor siempre respetan el límite de cada tramo.
+- **No sube tus datos a ningún sitio.** Los archivos del coche se procesan en tu propio navegador y no se guardan en el repositorio.
 
 ## Estado
 
-Versión `0.3.0`: ingesta larga, catálogo Kia, reconstrucción temporal causal y segmentación de discontinuidades. La aplicación genera un informe local por segmento con cobertura, distancia, gasolina, consumo y estado eléctrico. Cada valor alineado conserva su instante original y antigüedad; los huecos no se interpolan.
+Piloto en desarrollo. Funciona de punta a punta con datos sintéticos y perfiles reales de carretera; falta **calibrarlo con pasadas reales** de un coche (empezando por un Kia híbrido en la A-6) y validarlo en carretera comparando "crucero fijo" frente a "siguiendo el plan".
 
-La energía HV permanece bloqueada cuando voltaje y corriente no tienen cobertura simultánea suficiente. Todavía no existe un modelo validado capaz de afirmar una “configuración perfecta”.
+El plan de trabajo está en [`docs/plan/plan-de-trabajo.md`](docs/plan/plan-de-trabajo.md).
 
-## Inicio local
+## Para quien quiera ver el código
 
-Requisitos: Node.js 24 y la versión de pnpm declarada en `package.json`.
-
-```bash
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-Validación completa:
-
-```bash
-pnpm verify
-```
-
-## Arquitectura
-
-```mermaid
-flowchart TD
-  A["Vía"] --> E["Alineación espacio-temporal"]
-  B["Vehículo"] --> E
-  C["Clima"] --> E
-  D["Tráfico"] --> E
-  E --> F["Calidad y trazabilidad"]
-  F --> G["Métricas y segmentos"]
-  G --> H["Modelo de recomendación"]
-  H --> I["Waypoints para navegador"]
-```
-
-La descripción completa está en [docs/architecture/overview.md](docs/architecture/overview.md). La reconstrucción temporal y sus fórmulas están en [docs/domain/temporal-reconstruction.md](docs/domain/temporal-reconstruction.md).
-
-## Privacidad
-
-La aplicación procesa archivos en el navegador. El repositorio acepta exclusivamente fixtures sintéticos. `.gitignore` bloquea patrones de telemetría, GPS, secretos y exportaciones reales. Consulta [SECURITY.md](SECURITY.md).
-
-## Gobierno
-
-- SemVer y releases etiquetadas.
-- Ramas `feature/*`, `fix/*`, `docs/*` y `chore/*`.
-- PR obligatoria para cambios funcionales.
-- ADR en `docs/decisions/`.
-- Evolución en `CHANGELOG.md` y `docs/progress-log.md`.
-- Snapshot en `legacy/` únicamente al publicar un hito.
-
-## Estructura
-
-```text
-app/                    aplicación web
-components/             superficies y controles
-lib/domain/             modelo canónico
-lib/telemetry/          ingesta, calidad, tiempo y métricas
-lib/route/              geometría, elevación y pendientes
-lib/optimizer/          recomendaciones y waypoints
-docs/architecture/      arquitectura y flujos
-docs/contracts/         contratos de entrada y salida
-docs/decisions/         decisiones de arquitectura
-docs/domain/            fundamentos y fórmulas
-docs/runbooks/          operación reproducible
-tests/fixtures/         datos exclusivamente sintéticos
-legacy/                 snapshots de releases publicados
-```
+La documentación técnica (instalación, arquitectura, fórmulas y decisiones) está en [`docs/README-tecnico.md`](docs/README-tecnico.md).

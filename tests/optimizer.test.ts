@@ -4,7 +4,7 @@ import test from "node:test";
 import { calibrateWillans, type SteadySample } from "../lib/model/calibration.ts";
 import { GENERIC_COMPACT_HEV, neutralGradePct, segmentEnergy, steadyConsumptionL100, steadyFuelRateLph } from "../lib/model/vehicle-physics.ts";
 import { buildSpeedCues } from "../lib/optimizer/cues.ts";
-import { buildSegments, constantSpeedPlan, cruiseBand, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
+import { buildAdaptiveSegments, buildSegments, constantSpeedPlan, cruiseBand, forcedBrakingSegments, optimizeSpeedProfile, optimizeWithTimeBudget, paretoFrontier } from "../lib/optimizer/speed-profile.ts";
 import { breakEvenValueOfTime, speedCostTable } from "../lib/optimizer/sweet-spot.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -32,7 +32,7 @@ test("downhill beyond equilibrium produces regeneration instead of negative fuel
 });
 
 test("calibration recovers the generating parameters from noiseless synthetic samples", () => {
-  const truth = { ...vehicle, cdaM2: 0.68, crr: 0.011, marginalEfficiency: 0.3, basePowerW: 2500, quadraticLossPerW: 5e-6 };
+  const truth = { ...vehicle, cdaM2: 0.68, crr: 0.011, marginalEfficiency: 0.3, basePowerW: 2500, quadraticLossPerW: 5e-6, highLoadKneeW: undefined };
   const samples: SteadySample[] = [];
   for (const speedKph of [60, 75, 90, 100, 110, 120, 130]) {
     for (const gradePct of [-1, 0, 1, 2, 3, 4]) samples.push({ speedKph, gradePct, fuelRateLph: steadyFuelRateLph(truth, speedKph, gradePct) });
@@ -55,8 +55,9 @@ test("optimizer never exceeds band or posted limits", async () => {
   const segments = await syntheticSegments();
   const plan = optimizeSpeedProfile(vehicle, segments, { minKph: 90, maxKph: 120 }, { ...objective, valueOfTimeEurPerH: 20 });
   for (const s of plan.segments) {
-    assert.ok(s.speedKph >= 90 && s.speedKph <= 120);
-    if (s.speedLimitKph !== undefined) assert.ok(s.speedKph <= s.speedLimitKph);
+    const max = Math.min(120, s.speedLimitKph ?? Infinity);
+    // Bajo un límite inferior a la banda, la banda se desplaza conservando su anchura.
+    assert.ok(s.speedKph >= Math.min(90, max - 30) && s.speedKph <= max);
   }
 });
 
@@ -98,6 +99,7 @@ test("cues are spaced, meaningful and in Spanish", async () => {
   const cues = buildSpeedCues(plan.segments);
   assert.equal(cues[0].action, "mantener");
   for (let i = 1; i < cues.length; i += 1) {
+    if (cues[i].mandatory) continue; // los avisos por límite no se filtran
     assert.ok(cues[i].changeAtM - cues[i - 1].changeAtM >= 1000);
     assert.ok(cues[i].changeAtM - cues[i].announceAtM > 300, "aviso con antelación de al menos 10 s a velocidad de autovía");
     assert.ok(Math.abs(cues[i].targetKph - cues[i].fromKph) >= 3);
@@ -129,7 +131,7 @@ test("cruise band never exceeds the legal limit", () => {
 });
 
 test("flat-only samples fix η and still fit drag and rolling terms", () => {
-  const truth = { ...vehicle, cdaM2: 0.66, crr: 0.01, basePowerW: 1800 };
+  const truth = { ...vehicle, cdaM2: 0.66, crr: 0.01, basePowerW: 1800, highLoadKneeW: undefined };
   const samples: SteadySample[] = [60, 70, 80, 90, 100, 110, 120, 130].flatMap((speedKph) =>
     [0, 0, 0].map(() => ({ speedKph, gradePct: 0, fuelRateLph: steadyFuelRateLph(truth, speedKph) })),
   );
@@ -162,4 +164,35 @@ test("cues never leave the announced set speed above a posted limit", async () =
     if (active && segment.speedLimitKph !== undefined) assert.ok(active.targetKph <= segment.speedLimitKph, `km ${segment.startM / 1000}: ${active.targetKph} > ${segment.speedLimitKph}`);
   }
   assert.ok(cues.some((c) => c.mandatory && /límite de 100/.test(c.voiceText)));
+});
+
+test("adaptive segmentation follows grade changes instead of fixed cuts", async () => {
+  const { points } = parseRouteProfileCsv(await readFile(new URL("./fixtures/route-profile.synthetic.csv", import.meta.url), "utf8"));
+  const segments = buildAdaptiveSegments(points);
+  const climb = segments.filter((s) => s.startM >= 10000 && s.startM < 18000);
+  assert.ok(climb.every((s) => Math.abs(s.gradePct - 5) < 0.8), "la subida no se mezcla con el llano");
+  assert.ok(segments.length < buildSegments(points, 100).length / 3, "las rectas homogéneas se agrupan");
+  assert.ok(segments.some((s) => s.startM === 10000), "el cambio de rasante abre tramo");
+});
+
+test("high-load knee makes the optimizer slow down on climbs, legal limit off", async () => {
+  const { points } = parseRouteProfileCsv(await readFile(new URL("./fixtures/route-profile.synthetic.csv", import.meta.url), "utf8"));
+  const segments = buildAdaptiveSegments(points);
+  const band = { minKph: 90, maxKph: 130, entrySpeedKph: 120, respectLegalLimits: false };
+  const climbSpeed = (params: typeof vehicle) => {
+    const plan = optimizeSpeedProfile(params, segments, band, { ...objective, valueOfTimeEurPerH: 18 });
+    const climb = plan.segments.filter((s) => s.startM >= 11000 && s.startM < 17000);
+    return climb.reduce((a, s) => a + s.speedKph * s.lengthM, 0) / climb.reduce((a, s) => a + s.lengthM, 0);
+  };
+  const linear = climbSpeed({ ...vehicle, highLoadKneeW: undefined, quadraticLossPerW: 0 });
+  const knee = climbSpeed(vehicle);
+  assert.ok(knee < linear - 8, `subida: lineal ${linear.toFixed(1)}, con codo ${knee.toFixed(1)}`);
+});
+
+test("legal limits can be switched off only explicitly", async () => {
+  const segments = await syntheticSegments();
+  const capped = optimizeSpeedProfile(vehicle, segments, { minKph: 90, maxKph: 130 }, { ...objective, valueOfTimeEurPerH: 40 });
+  assert.ok(capped.segments.every((s) => s.speedKph <= (s.speedLimitKph ?? 130)));
+  const free = optimizeSpeedProfile(vehicle, segments, { minKph: 90, maxKph: 130, respectLegalLimits: false }, { ...objective, valueOfTimeEurPerH: 40 });
+  assert.ok(free.segments.some((s) => s.speedKph > 120));
 });

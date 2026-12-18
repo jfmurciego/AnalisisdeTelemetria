@@ -22,6 +22,8 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Análisis masivo (`lib/optimizer/batch.ts`, `scripts/batch-analysis.ts`) e informe sintético `docs/analysis/analisis-sintetico.md`.
 - `scripts/route-cues.ts`: plan y avisos de una ruta con PK y coordenadas (CSV y GeoJSON), a partir de los perfiles del importador.
 - Informe de las radiales A-1 a A-6 (`docs/analysis/radiales.md`).
+- Ranking nacional (`scripts/national-ranking.ts`) e informe de 27 autovías (`docs/analysis/autovias-espana.md`); `--vehicles` en el análisis masivo.
+- Auditoría de metodología (`docs/analysis/auditoria-metodologia.md`): codo de alta carga en el modelo, tramos adaptativos por rasante (celdas de 100 m), banda amplia, límite legal como capa configurable y avisos detallados.
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
 - Planificador de consigna de crucero por tramo en 27 autovías y autopistas, ambos sentidos (`tools/speed-map/`): selección arriba de vía, sentido, desde, hasta, coche y criterio (consumo, tiempo o coste €); deslizador de velocidad con consumo, tiempo, coste y sweet spot al momento; consigna por bloque de terreno con programación dinámica que trata igual subidas y bajadas; mapa base claro con ciudades y pueblos, mapa clicable con ficha por punto, perfil de altitud enlazado y modo navegador con avisos por voz. Motor en el navegador `engine.js` (v0.3.0) verificado contra el modelo TypeScript; perfil "Tu Kia" ajustado a pasadas propias.
 - `lib/optimizer/speed-map.ts` (v0.1.0) y `scripts/build-speed-map.ts`: capa de mapa por ruta con cota, municipios cercanos con población (`snapPlaces`), barrido de consigna fija y sweet spot del viaje completo.

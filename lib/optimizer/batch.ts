@@ -40,6 +40,8 @@ export interface RouteVehicleAnalysis {
 
 export interface BatchOptions {
   setKph?: number;
+  /** Banda explícita; si falta, [set − margen, set]. */
+  minKph?: number;
   marginKph?: number;
   timeBudgetsPct?: number[];
   valuesOfTimeEurPerH?: number[];
@@ -63,7 +65,7 @@ function toResult(strategy: string, plan: SpeedPlan, baseline: SpeedPlan | undef
 
 export function analyzeRouteVehicle(routeId: string, segments: RoadSegment[], vehicle: VehiclePhysicsParams, price: number, options: BatchOptions = {}): RouteVehicleAnalysis {
   const setKph = options.setKph ?? 120;
-  const band = cruiseBand(setKph, options.marginKph ?? 8);
+  const band = options.minKph === undefined ? cruiseBand(setKph, options.marginKph ?? 8) : { minKph: options.minKph, maxKph: setKph, entrySpeedKph: setKph };
   const neutral = neutralGradePct(vehicle, setKph);
   const baselinePlan = constantSpeedPlan(vehicle, segments, setKph, { fuelPriceEurPerL: price, valueOfTimeEurPerH: 0 });
   const strategies: StrategyResult[] = [];

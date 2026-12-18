@@ -1,0 +1,52 @@
+# Auditoría de la metodología del optimizador
+
+Fecha: 2026-12-18 · Motivo: la consigna recomendada apenas variaba (±4 km/h) y el trazo era grueso. Un conductor real reduce bastante en subidas largas y aprovecha las bajadas.
+
+## Qué hacía la versión anterior
+
+1. **Modelo de consumo**: fuerzas de rodadura, pendiente y aire, y combustible por la *línea de Willans* (cada kW en rueda cuesta lo mismo, más un consumo base), con un término cuadrático pequeño.
+2. **Tramos fijos de 200 m** (500 m en el análisis nacional), con la pendiente media de cada tramo.
+3. **Programación dinámica**: prueba todas las consignas de 1 en 1 km/h en cada tramo y elige la secuencia de menor coste (combustible × precio + tiempo × valor de la hora), con límites de aceleración y deceleración.
+4. **Banda estrecha**: entre la consigna fijada − 8 y la consigna fijada, y nunca por encima del límite legal.
+5. **Avisos filtrados**: solo cambios ≥ 3 km/h, separados ≥ 1 km y mantenidos ≥ 2 km.
+
+## Por qué salía un trazo grueso y plano
+
+| Causa | Efecto | Peso |
+|---|---|---|
+| **Modelo lineal (Willans)**: subir 100 m de desnivel cuesta lo mismo a 90 que a 120 km/h | Matemáticamente no hay motivo para subir más despacio; solo pesa el aire, igual que en llano | **Principal** |
+| **Banda 112–120 y límite legal como techo** | En bajada no se puede ganar velocidad; en subida no se puede bajar de 112 | Alta |
+| **Tramos fijos de 200–500 m** | Un tramo mezcla final de subida y comienzo de bajada; la pendiente se promedia y se aplana | Media |
+| **Filtros de avisos** pensados para no distraer | Cambios reales de 3–6 km/h desaparecen del mapa | Media |
+
+La primera causa es la importante y es una **conclusión física, no un fallo de código**: si el motor rindiera igual a cualquier carga, reducir en la subida no ahorraría. Que un conductor experimentado reduzca y ahorre indica que **el rendimiento empeora a alta carga**: la caja reduce marcha, sube el régimen, y en el híbrido el motor eléctrico asiste y esa energía se recupera después con pérdidas. El modelo tiene que representar eso.
+
+## Cambios
+
+1. **Codo de alta carga** en el modelo (`highLoadKneeW`, `highLoadPenalty`): por encima de una potencia en rueda (35 kW en el híbrido genérico) cada kW extra cuesta un 30 % más. Es un **supuesto** y se calibrará con RPM y caudal medidos en subidas reales (las sesiones del Kia ya tienen RPM y caudal; falta pendiente, es decir GPS o alineación con el perfil).
+2. **Tramos adaptativos por rasante**: celdas de 50 m (el perfil viene cada 25 m) que solo se agrupan mientras la pendiente no cambie más de 0,75 puntos y el límite sea el mismo. Una recta larga es un tramo; cada cambio de rasante abre otro. En la A-6: unos 2.740 tramos homogéneos en lugar de 2.945 fijos que mezclaban rasantes.
+3. **Banda amplia configurable** (por ejemplo 90–130 km/h).
+4. **Límite legal como capa aparte**: el optimizador puede ignorarlo para calcular la "capa física" (qué haría el coche si solo importara la energía) y aplicarlo para los avisos al conductor. **Los avisos de conducción siempre respetan el límite**: no publicamos recomendaciones de superar la velocidad máxima.
+5. **Regeneración sin abono por defecto**: abonar toda la energía regenerada hacía casi gratis frenar en bajada y quitaba el incentivo a llegar a la cima más despacio. En bajadas largas la batería del híbrido se llena; solo se abonará cuando haya SOC medido.
+6. **Avisos detallados** para revisar el plan (cambios de 2 km/h cada 400 m), separados de los avisos de conducción.
+
+## Resultado en la A-6 Madrid → A Coruña (híbrido genérico, valor del tiempo 18 €/h)
+
+Velocidad media recomendada (km/h) según pendiente del tramo, en tramos con límite de 120:
+
+| Pendiente | −6 % | −5 % | −4 % | −3 % | −2 % | 0 % | +2 % | +3 % | +4 % | +5 % | +6 % |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Antes (200 m, banda 112–120, sin codo) | 120 | 119 | 118 | 118 | 119 | 120 | 118 | 118 | 117 | 116 | 115 |
+| Ahora, con límite legal (banda 90–120) | 118 | 118 | 117 | 117 | 118 | 119 | 117 | 115 | 111 | 108 | 104 |
+| Ahora, capa física (banda 90–130, sin límite) | 126 | 125 | 124 | 123 | 122 | 121 | 119 | 117 | 114 | 112 | 108 |
+
+- La consigna ya **baja 11–15 km/h en las subidas fuertes** y, en la capa física, **sube 4–6 km/h en las bajadas**. Con límite legal, antes de las bajadas fuertes la consigna cae unos kilómetros por hora para que la gravedad la devuelva a 120 sin frenar.
+- Con límite legal y valor del tiempo de 18 €/h, la A-6 completa: −5,9 % de combustible con +2,2 % de tiempo (Madrid → A Coruña) y −5,8 % con +2,4 % en sentido contrario. Con la segmentación y la banda anteriores (y el mismo modelo con codo) salía −3,6 % con +1,3 %.
+- En el Guadarrama (km 41–47) el límite es 100 km/h: ahí manda la señal, no el optimizador.
+
+## Lo que sigue sin resolver
+
+- **Calibrar el codo** con datos reales: sin pendiente medida en las sesiones no se puede separar "subo" de "acelero". Activar el GPS en Car Scanner resuelve esto en una sola pasada por el Guadarrama.
+- **Velocidad dentro del tramo**: la programación dinámica da una consigna por tramo; la transición entre tramos se aproxima con aceleración máxima de 0,4 m/s² y deceleración de 0,5 m/s².
+- **Tráfico y adelantamientos**: no modelados; el plan supone carretera libre.
+- **Validación**: falta comparar con pasadas reales siguiendo el plan frente a crucero fijo (protocolo A/B en `docs/research/aplicacion-al-proyecto.md`).

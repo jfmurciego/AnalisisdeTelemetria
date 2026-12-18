@@ -7,7 +7,10 @@
  *   F_aero     = ½ · ρ · CdA · (v + v_viento)² · signo
  *   E_rueda    = (F_rodadura + F_pendiente + F_aero) · L + ½ · m·(1+δ) · (v₂² − v₁²)
  *   P_rueda    = max(E_rueda, 0) / t
- *   E_comb     = (P_rueda / η_marginal + k₂ · P_rueda² + P_base) · t   (Willans cuadrático)
+ *   E_comb     = (P_rueda / η_marginal + k₂ · P_rueda² + c · max(P_rueda − P_codo, 0) / η_marginal + P_base) · t
+ *   (Willans cuadrático con "codo" de alta carga: por encima de P_codo la caja
+ *    reduce, sube el régimen o el híbrido fuerza el térmico y cada kW extra cuesta
+ *    (1 + c) veces más. Es la no linealidad que justifica subir más despacio.)
  *   litros     = E_comb / PCI_volumétrico
  *
  * Cuando E_rueda < 0 el vehículo debe frenar; un híbrido recupera una fracción
@@ -18,7 +21,7 @@
  * con telemetría propia mediante `calibrateWillans`.
  */
 
-export const PHYSICS_MODEL_VERSION = "0.2.0";
+export const PHYSICS_MODEL_VERSION = "0.3.0";
 
 export const GRAVITY = 9.80665;
 /** Poder calorífico inferior de la gasolina E5 ≈ 32,0 MJ/L. */
@@ -48,6 +51,10 @@ export interface VehiclePhysicsParams {
    * 0 = Willans lineal. Hace que subir más despacio ahorre de verdad.
    */
   quadraticLossPerW?: number;
+  /** Potencia en rueda a partir de la cual el rendimiento cae (reducción de marcha, régimen alto), W. */
+  highLoadKneeW?: number;
+  /** Sobrecoste relativo de cada W por encima del codo (0,3 = un 30 % más de combustible por W). */
+  highLoadPenalty?: number;
   /** Potencia química consumida con independencia de la carga (fricción, auxiliares), W. */
   basePowerW: number;
   /** Fracción de la energía de frenado recuperada en batería (0 si no es híbrido). */
@@ -82,6 +89,8 @@ export const GENERIC_COMPACT_HEV: VehiclePhysicsParams = {
   crr: 0.009,
   marginalEfficiency: 0.33,
   quadraticLossPerW: 3e-6,
+  highLoadKneeW: 35000,
+  highLoadPenalty: 0.3,
   basePowerW: 2000,
   regenEfficiency: 0.6,
   batteryFuelEquivalentLPerKWh: 0.32,
@@ -91,6 +100,7 @@ export const GENERIC_COMPACT_HEV: VehiclePhysicsParams = {
     "Masa con conductor y equipaje ligero.",
     "CdA = Cd 0,29–0,33 × área 2,3–2,5 m².",
     "η marginal y P_base deben sustituirse por los calibrados con pasadas propias.",
+    "Codo de alta carga (35 kW, +30 %) supuesto: asistencia eléctrica que luego se recarga con pérdidas y régimen alto. Se calibrará con RPM y caudal en subidas.",
   ],
 };
 
@@ -173,7 +183,12 @@ export function segmentEnergy(
   const positiveJ = Math.max(wheelEnergyJ, 0);
   const negativeJ = Math.max(-wheelEnergyJ, 0);
   const wheelPowerW = positiveJ / timeS;
-  const fuelJ = positiveJ / params.marginalEfficiency + (params.quadraticLossPerW ?? 0) * wheelPowerW * wheelPowerW * timeS + params.basePowerW * timeS;
+  const aboveKneeW = params.highLoadKneeW === undefined ? 0 : Math.max(0, wheelPowerW - params.highLoadKneeW);
+  const fuelJ =
+    positiveJ / params.marginalEfficiency +
+    (params.quadraticLossPerW ?? 0) * wheelPowerW * wheelPowerW * timeS +
+    ((params.highLoadPenalty ?? 0) * aboveKneeW * timeS) / params.marginalEfficiency +
+    params.basePowerW * timeS;
   const regenJ = negativeJ * params.regenEfficiency;
   return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
 }
