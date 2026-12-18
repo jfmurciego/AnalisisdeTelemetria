@@ -3,13 +3,16 @@
  *
  * Uso:
  *   node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> <dir-salida> [a1-increasing ...]
- * Lee <ruta>.optimizer.csv y <ruta>.profile.csv (salida de import-road-profile) y
- * escribe <dir-salida>/<ruta>.json. Los datos generados no se versionan en Git.
+ * Lee <ruta>.optimizer.csv (o sus trozos <ruta>.partN-pk<PK>.optimizer.csv) y
+ * <ruta>.profile.csv (salida de import-road-profile) y escribe <dir-salida>/<ruta>.json.
+ * Los trozos se recolocan en la distancia del perfil buscando el PK de su nombre;
+ * el hueco entre trozos, si lo hay, queda sin tramos (no se interpola).
+ * Los datos generados no se versionan en Git.
  */
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { REFERENCE_ENERGY_PRICES, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
-import { buildSegments } from "../lib/optimizer/speed-profile.ts";
+import { buildSegments, type RoadSegment } from "../lib/optimizer/speed-profile.ts";
 import { buildRouteLayer, type GeoProfilePoint } from "../lib/optimizer/speed-map.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -39,16 +42,43 @@ function parseGeo(text: string): GeoProfilePoint[] {
   });
 }
 
-const routes = only.length ? only : (await readdir(inDir)).filter((f) => f.endsWith(".optimizer.csv")).map((f) => f.replace(".optimizer.csv", "")).sort();
+const files = (await readdir(inDir)).filter((f) => f.endsWith(".optimizer.csv"));
+const routeOf = (f: string) => f.replace(".optimizer.csv", "").replace(/\.part\d+-pk[\d.]+$/, "");
+function partOrder(f: string): number {
+  return Number(/\.part(\d+)-/.exec(f)?.[1] ?? 0);
+}
+
+/** Distancia del perfil cuyo PK es el más cercano al indicado, sin retroceder respecto a `fromM`. */
+function distanceAtPk(geo: GeoProfilePoint[], pk: number, fromM: number): number {
+  let best: GeoProfilePoint | undefined;
+  for (const p of geo) if (p.distanceM >= fromM - 1 && p.pkKm !== undefined && Number.isFinite(p.pkKm) && (!best || Math.abs(p.pkKm - pk) < Math.abs((best.pkKm as number) - pk))) best = p;
+  return best?.distanceM ?? fromM;
+}
+
+const routes = only.length ? only : [...new Set(files.map(routeOf))].sort();
 const vehicles = VEHICLE_CATALOG.map((vehicle) => ({ vehicle, price: REFERENCE_ENERGY_PRICES[vehicle.id] ?? 1.55 }));
 for (const id of routes) {
   const started = Date.now();
   const [road, direction] = id.split("-");
-  const { points, rejectedRows } = parseRouteProfileCsv(await readFile(join(inDir, `${id}.optimizer.csv`), "utf8"));
-  if (rejectedRows.length) console.warn(`${id}: ${rejectedRows.length} filas descartadas`);
-  const segments = buildSegments(points, 200);
   const geo = parseGeo(await readFile(join(inDir, `${id}.profile.csv`), "utf8"));
+  const parts = files.filter((f) => routeOf(f) === id).sort((a, b) => partOrder(a) - partOrder(b));
+  const segments: RoadSegment[] = [];
+  for (const part of parts) {
+    const { points, rejectedRows } = parseRouteProfileCsv(await readFile(join(inDir, part), "utf8"));
+    if (rejectedRows.length) console.warn(`${part}: ${rejectedRows.length} filas descartadas`);
+    const pk = /-pk([\d.]+)\.optimizer\.csv$/.exec(part)?.[1];
+    const offset = pk === undefined ? 0 : distanceAtPk(geo, Number(pk), segments.length ? segments[segments.length - 1].startM + segments[segments.length - 1].lengthM : 0);
+    for (const s of buildSegments(points, 200)) segments.push({ ...s, index: segments.length, startM: s.startM + offset });
+  }
   const layer = buildRouteLayer({ routeId: id, label: labels[road] ?? road.toUpperCase(), direction }, segments, geo, vehicles);
   await writeFile(join(outDir, `${id}.json`), JSON.stringify(layer));
   console.log(`${id}: ${segments.length} tramos, ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
+
+// Índice de rutas disponibles en la salida (incluye las generadas en otras ejecuciones).
+const index: { id: string; road: string; direction: string; label: string; km: number }[] = [];
+for (const f of (await readdir(outDir)).filter((f) => /-(increasing|decreasing)\.json$/.test(f)).sort()) {
+  const layer = JSON.parse(await readFile(join(outDir, f), "utf8"));
+  index.push({ id: layer.routeId, road: layer.routeId.split("-")[0], direction: layer.direction, label: layer.label, km: Math.round(layer.grade.length * layer.segmentLengthM / 100) / 10 });
+}
+await writeFile(join(outDir, "index.json"), JSON.stringify(index));

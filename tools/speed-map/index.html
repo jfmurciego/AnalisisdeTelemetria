@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa de velocidad óptima</title>
-<meta name="claude:search" content="Mapa interactivo de las autovías radiales A-1 a A-6 con la consigna de velocidad recomendada por tramo de 200 m, coloreada como un navegador de tráfico. Se elige sentido, tipo de coche y prioridad (consumo, coste o tiempo) y se ven los avisos de consigna. Incluye la curva de punto óptimo (sweet spot) consumo, tiempo y precio de cada radial.">
+<meta name="claude:search" content="Mapa interactivo de 27 autovías y autopistas españolas (radiales A-1 a A-6, A-7, AP-7, A-8, A-66 y otras) con la consigna de velocidad recomendada por tramo de 200 m, coloreada como un navegador de tráfico. Se elige sentido, tipo de coche y prioridad (consumo, coste o tiempo) y se ven los avisos de consigna. Incluye la curva de punto óptimo (sweet spot) consumo, tiempo y precio de cada autovía.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -65,8 +65,8 @@ footer{padding:22px 0 40px;font-size:13px;color:var(--mute)}
 </head>
 <body>
 <header><div class="wrap hero"><div>
-<h1 id="headline">Velocidad óptima por tramo en las radiales A-1 a A-6</h1>
-<p>Consigna de crucero recomendada cada 200 m en las seis radiales, calculada con el optimizador por programación dinámica sobre el perfil real de pendientes y límites. Orientativa: nunca sustituye a la señalización ni al tráfico.</p></div>
+<h1 id="headline">Velocidad óptima por tramo en las autovías españolas</h1>
+<p>Consigna de crucero recomendada cada 200 m en 27 autovías y autopistas, calculada con el optimizador por programación dinámica sobre el perfil real de pendientes y límites. Orientativa: nunca sustituye a la señalización ni al tráfico.</p></div>
 <div class="figs" id="figs"></div>
 </div></header>
 <div class="controls"><div class="wrap ctl">
@@ -78,10 +78,10 @@ footer{padding:22px 0 40px;font-size:13px;color:var(--mute)}
 <div class="main">
 <div style="position:relative"><div id="map" role="application" aria-label="Mapa de consignas por tramo"></div><div id="loading">Cargando datos…</div></div>
 <aside>
-<h2 id="rTitle">Toca una radial</h2>
+<h2 id="rTitle">Elige una autovía</h2>
 <div class="legend" id="legend"></div>
-<div class="seg" id="pick" style="margin-bottom:10px"></div>
-<div id="rBody" class="muted">Elige una radial o pulsa sobre una autovía del mapa para ver su resumen y los avisos de consigna. Pulsa un tramo para ver su pendiente, límite y velocidad óptima.</div>
+<label for="pick" class="muted">Autovía</label><select id="pick" style="width:100%;margin:4px 0 12px;color:var(--ink);background:var(--bg);border-color:var(--line)"></select>
+<div id="rBody" class="muted">Elige una autovía o pulsa sobre una autovía del mapa para ver su resumen y los avisos de consigna. Pulsa un tramo para ver su pendiente, límite y velocidad óptima.</div>
 </aside>
 </div>
 <section><div class="wrap">
@@ -96,7 +96,7 @@ footer{padding:22px 0 40px;font-size:13px;color:var(--mute)}
 <div><h3>Coste del viaje según consigna fija</h3><p class="muted">Combustible + tiempo valorado. El punto marca el mínimo.</p><svg id="cCost"></svg></div>
 <div><h3>Consumo frente a tiempo</h3><p class="muted">Línea: consigna fija 80–120. Puntos: plan optimizado por tramos para cada valor de la hora; quedan por debajo, es decir, menos energía para el mismo tiempo.</p><svg id="cPareto"></svg></div>
 </div>
-<h3 style="margin-top:28px">Sweet spot de cada radial con estos valores</h3>
+<h3 style="margin-top:28px">Sweet spot de cada autovía con estos valores</h3>
 <div class="rows" id="ssRows"></div>
 </div></section>
 <footer><div class="wrap">
@@ -106,13 +106,13 @@ Modelo físico de carga en carretera con perfiles de vehículo genéricos (supue
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-const ROADS=['a1','a2','a3','a4','a5','a6'];
-const DIRS=[['increasing','Saliendo de Madrid'],['decreasing','Hacia Madrid']];
+let ROADS=[],LABEL={};const short=r=>r.toUpperCase().replace(/^(AP|A)/,'$1-');
+const DIRS=[['increasing','PK creciente'],['decreasing','PK decreciente']];
 const PRIOS=[['consumo','Consumo'],['coste','Coste €'],['tiempo','Tiempo']];
 const VOTS=[10,15,20,30];
 const BINS=[[120,'#0b3d91','120'],[114,'#3a78d8','114–119'],[108,'#7fb2f0','108–113'],[100,'#e6a23c','100–107'],[0,'#ff6f59','< 100 (límite)']];
 const color=v=>v==null?'#999':BINS.find(b=>v>=b[0])[1];
-const S={dir:'increasing',veh:'generic-compact-hev',prio:'coste',vot:15,road:null,ssRoad:'a6',ssVot:15,price:null};
+const S={dir:'increasing',veh:'generic-compact-hev',prio:'coste',vot:15,road:null,ssRoad:'a6',ssVot:15,price:null};const dirTxt=()=>S.dir==='increasing'?'PK creciente':'PK decreciente';
 const cache={};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -124,9 +124,8 @@ $('dir').innerHTML=DIRS.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join
 $('prio').innerHTML=PRIOS.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('');
 $('vot').innerHTML=VOTS.map(v=>`<option value="${v}">${v} €/h</option>`).join('');
 $('legend').innerHTML=BINS.map(b=>`<span><i style="background:${b[1]}"></i>${b[2]}</span>`).join('');
-$('pick').innerHTML=ROADS.map(r=>`<button data-k="${r}" style="color:var(--ink);border-color:var(--line);background:var(--card)">${r.toUpperCase().replace('A','A-')}</button>`).join('');
-$('pick').onclick=e=>{const b=e.target.closest('button');if(b)select(b.dataset.k,true)};
-const press=()=>{for(const b of $('pick').children){const on=b.dataset.k===S.road;b.style.background=on?'var(--hero)':'var(--card)';b.style.color=on?'#fff':'var(--ink)'}for(const g of ['dir','prio'])for(const b of $(g).children)b.setAttribute('aria-pressed',b.dataset.k===(g==='dir'?S.dir:S.prio));$('votBox').style.display=S.prio==='coste'?'':'none'};
+$('pick').onchange=e=>{if(e.target.value)select(e.target.value,true)};
+const press=()=>{$('pick').value=S.road||'';for(const g of ['dir','prio'])for(const b of $(g).children)b.setAttribute('aria-pressed',b.dataset.k===(g==='dir'?S.dir:S.prio));$('votBox').style.display=S.prio==='coste'?'':'none'};
 
 const map=L.map('map',{preferCanvas:true,zoomSnap:.25,attributionControl:true}).fitBounds([[36.2,-9.3],[43.8,3.3]]);
 map.attributionControl.setPrefix(false).addAttribution('© OpenStreetMap contributors · IGN');
@@ -137,7 +136,7 @@ const base=L.layerGroup().addTo(map),roads=L.layerGroup().addTo(map),cueLayer=L.
 fetch('data/provincias.json').then(r=>r.json()).then(g=>{
   L.geoJSON(g,{pane:'basePane',renderer:L.canvas({pane:'basePane'}),style:{color:dark()?'#2c3f39':'#b9c7c0',weight:.8,fillColor:dark()?'#16241f':'#f4f6f1',fillOpacity:1},interactive:false}).addTo(base);
 }).catch(()=>{});
-const CITIES=[['Madrid',40.42,-3.70],['Burgos',42.34,-3.70],['Zaragoza',41.65,-0.88],['Barcelona',41.39,2.17],['Valencia',39.47,-0.38],['Córdoba',37.88,-4.78],['Sevilla',37.39,-5.98],['Cádiz',36.53,-6.29],['Badajoz',38.88,-6.97],['A Coruña',43.36,-8.41],['Lleida',41.62,0.62],['Albacete',38.99,-1.86],['Jaén',37.77,-3.79],['Mérida',38.92,-6.34],['León',42.60,-5.57],['Lugo',43.01,-7.56],['Valladolid',41.65,-4.72],['Guadalajara',40.63,-3.17]];
+const CITIES=[['Madrid',40.42,-3.70],['Burgos',42.34,-3.70],['Zaragoza',41.65,-0.88],['Barcelona',41.39,2.17],['Valencia',39.47,-0.38],['Córdoba',37.88,-4.78],['Sevilla',37.39,-5.98],['Cádiz',36.53,-6.29],['Badajoz',38.88,-6.97],['A Coruña',43.36,-8.41],['Lleida',41.62,0.62],['Albacete',38.99,-1.86],['Jaén',37.77,-3.79],['Mérida',38.92,-6.34],['León',42.60,-5.57],['Lugo',43.01,-7.56],['Valladolid',41.65,-4.72],['Guadalajara',40.63,-3.17],['Málaga',36.72,-4.42],['Alicante',38.35,-0.48],['Murcia',37.99,-1.13],['Bilbao',43.26,-2.93],['Oviedo',43.36,-5.85],['Santander',43.46,-3.80],['Salamanca',40.97,-5.66],['Vigo',42.24,-8.72],['Granada',37.18,-3.60],['Huesca',42.14,-0.41],['Logroño',42.47,-2.45],['Huelva',37.26,-6.95]];
 for(const [n,la,lo] of CITIES)L.circleMarker([la,lo],{radius:3,color:'#14201d',weight:1,fillColor:'#fff',fillOpacity:1,interactive:false,renderer}).bindTooltip(n,{permanent:true,direction:'right',className:'city',offset:[4,0]}).addTo(base);
 const st=document.createElement('style');st.textContent='.city{background:none;border:0;box-shadow:none;font:600 12px Inter,sans-serif;color:light-dark(#14201d,#e8f0ec);padding:0}.city:before{display:none}';document.head.append(st);
 
@@ -149,9 +148,9 @@ async function load(id){
   return cache[id]=d;
 }
 async function loadDir(dir){
-  const ids=ROADS.map(r=>r+'-'+dir);let done=0;
-  $('loading').style.display='';$('loading').textContent='Cargando radiales 0/6…';
-  await Promise.all(ids.map(id=>load(id).then(()=>{done++;$('loading').textContent=`Cargando radiales ${done}/6…`})));
+  const ids=ROADS.filter(r=>LABEL[r+'-'+dir]).map(r=>r+'-'+dir);let done=0,N=ids.length;
+  $('loading').style.display='';$('loading').textContent=`Cargando autovías 0/${N}…`;
+  await Promise.all(ids.map(id=>load(id).then(()=>{done++;$('loading').textContent=`Cargando autovías ${done}/${N}…`})));
   $('loading').style.display='none';
   return ids.map(id=>cache[id]);
 }
@@ -168,10 +167,11 @@ function drawRoads(list){
   roads.clearLayers();
   for(const d of list){
     const s=planOf(d)._s,n=s.length;let a=0;
-    const casing=L.polyline(d.lat.map((la,i)=>[la,d.lon[i]]),{color:'#14201d',weight:d.routeId===S.road?10:7,opacity:.55,renderer,interactive:false});roads.addLayer(casing);
+    const cs=[[]];for(let k=0;k<=n;k++){cs[cs.length-1].push([d.lat[k],d.lon[k]]);if(k<n&&far(d,k))cs.push([])}
+    roads.addLayer(L.polyline(cs,{color:'#14201d',weight:d.routeId===S.road?10:7,opacity:.55,renderer,interactive:false}));
     for(let i=1;i<=n;i++){
-      if(i<n&&s[i]===s[a])continue;
-      const pts=[];for(let k=a;k<=i;k++)pts.push([d.lat[k],d.lon[k]]);
+      if(i<n&&s[i]===s[a]&&!far(d,i-1))continue;
+      const pts=[];for(let k=a;k<=i;k++){if(k>a&&far(d,k-1))break;pts.push([d.lat[k],d.lon[k]])}
       const line=L.polyline(pts,{color:color(s[a]),weight:d.routeId===S.road?6:4,renderer,lineCap:'butt'});
       line.on('click',e=>{const idx=nearest(d,e.latlng,a,i);select(d.routeId,false);L.popup().setLatLng([d.lat[idx],d.lon[idx]]).setContent(segInfo(d,idx)).openOn(map)});
       roads.addLayer(line);a=i;
@@ -179,7 +179,8 @@ function drawRoads(list){
   }
 }
 function nearest(d,ll,a,b){let best=a,bd=1e9;for(let k=a;k<b;k++){const x=(d.lat[k]-ll.lat)**2+((d.lon[k]-ll.lng)*.77)**2;if(x<bd){bd=x;best=k}}return best}
-function at(d,m){const i=Math.min(d.lat.length-1,Math.max(0,Math.floor(m/d.segmentLengthM)));return [d.lat[i],d.lon[i]]}
+function at(d,c){const i=Math.min(d.lat.length-1,c[3]??0);return [d.lat[i],d.lon[i]]}
+const far=(d,k)=>Math.abs(d.lat[k+1]-d.lat[k])+Math.abs(d.lon[k+1]-d.lon[k])>0.02;
 
 function summary(d){
   const v=vehOf(d),p=planOf(d),b=v.baseline,u=unitOf(v);
@@ -189,10 +190,10 @@ function summary(d){
 }
 function renderAside(){
   cueLayer.clearLayers();
-  if(!S.road){$('rTitle').textContent='Toca una radial';return}
+  if(!S.road){$('rTitle').textContent='Elige una autovía';return}
   const d=cache[S.road+'-'+S.dir];if(!d)return;
   const {save,dt,euros,u,v,p,b}=summary(d);
-  $('rTitle').textContent=d.label+(S.dir==='increasing'?' · saliendo de Madrid':' · hacia Madrid');
+  $('rTitle').textContent=d.label+' · '+dirTxt();
   const cues=p.cues;$('rBody').className='';
   $('rBody').innerHTML=`<div class="tot">
 <div><b>${fmt(p.energy,1)} ${u}</b><span>con el plan (${fmt(b.energy,1)} ${u} a 120 fijo)</span></div>
@@ -201,8 +202,8 @@ function renderAside(){
 <div><b>${cues.length}</b><span>avisos de consigna</span></div></div>
 <p class="muted">${esc(v.vehicleLabel)}. Toca un aviso para verlo en el mapa.</p>
 <ul class="cues">${cues.map((c,i)=>`<li data-i="${i}"><b style="background:${color(c[1])}">${c[1]}</b>km ${fmt(c[0]/1000)} · ${esc(c[2])}</li>`).join('')}</ul>`;
-  for(const c of cues)L.circleMarker(at(d,c[0]),{radius:5,color:'#fff',weight:2,fillColor:color(c[1]),fillOpacity:1,renderer}).bindPopup(`<b>km ${fmt(c[0]/1000)}</b><br>${esc(c[2])}`).addTo(cueLayer);
-  $('rBody').querySelector('.cues').onclick=e=>{const li=e.target.closest('li');if(!li)return;const c=cues[+li.dataset.i];const ll=at(d,c[0]);map.setView(ll,Math.max(map.getZoom(),11));L.popup().setLatLng(ll).setContent(`<b>km ${fmt(c[0]/1000)}</b><br>${esc(c[2])}`).openOn(map)};
+  for(const c of cues)L.circleMarker(at(d,c),{radius:5,color:'#fff',weight:2,fillColor:color(c[1]),fillOpacity:1,renderer}).bindPopup(`<b>km ${fmt(c[0]/1000)}</b><br>${esc(c[2])}`).addTo(cueLayer);
+  $('rBody').querySelector('.cues').onclick=e=>{const li=e.target.closest('li');if(!li)return;const c=cues[+li.dataset.i];const ll=at(d,c);map.setView(ll,Math.max(map.getZoom(),11));L.popup().setLatLng(ll).setContent(`<b>km ${fmt(c[0]/1000)}</b><br>${esc(c[2])}`).openOn(map)};
 }
 function renderFigs(list){
   const s=list.map(summary);
@@ -211,8 +212,8 @@ function renderFigs(list){
   const dt=s.reduce((a,x)=>a+x.p.timeS-x.b.timeS,0)/60;
   const eur=s.reduce((a,x)=>a+x.euros,0);
   const u=s[0].u,vl=s[0].v.vehicleLabel.toLowerCase().replace(' genérico','').replace(' (sin calibrar)','');
-  $('headline').textContent=save>0.05?`Un ${vl} gasta un ${fmt(save)} % menos en las seis radiales siguiendo la consigna por tramo${dt>0.5?`, a cambio de ${fmt(dt,0)} min en total`:''}`:`Con prioridad tiempo, la consigna es el límite casi siempre: ${fmt(Math.abs(dt),0)} min ${dt<0?'menos':'más'} que a 120 fijo`;
-  $('figs').innerHTML=[[fmt(km,0)+' km','de autovía, 6 radiales'],[(save>=0?'−':'+')+fmt(Math.abs(save))+' %','energía frente a 120 fijo'],[fmt(eur,2)+' €','ahorro sumando las 6'],[(dt>=0?'+':'−')+fmt(Math.abs(dt),0)+' min','tiempo total, las 6']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('');
+  $('headline').textContent=save>0.05?`Un ${vl} gasta un ${fmt(save)} % menos en ${list.length} autovías siguiendo la consigna por tramo${dt>0.5?`, a cambio de ${fmt(dt,0)} min en total`:''}`:`Con prioridad tiempo, la consigna es el límite casi siempre: ${fmt(Math.abs(dt),0)} min ${dt<0?'menos':'más'} que a 120 fijo`;
+  $('figs').innerHTML=[[fmt(km,0)+' km',`de autovía, ${list.length} vías`],[(save>=0?'−':'+')+fmt(Math.abs(save))+' %','energía frente a 120 fijo'],[fmt(eur,2)+' €',`ahorro sumando las ${list.length}`],[(dt>=0?'+':'−')+fmt(Math.abs(dt),0)+' min',`tiempo total, las ${list.length}`]].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('');
 }
 async function refresh(){
   press();
@@ -247,7 +248,7 @@ function renderSS(){
   const cost=x=>price*x.energy+vot*x.timeS/3600;
   const sw=v.sweep,best=sw.reduce((a,x)=>cost(x)<cost(a)?x:a);
   $('ssTitle').textContent=`${d.label}: el sweet spot de un ${v.vehicleLabel.toLowerCase().replace(' genérico','').replace(' (sin calibrar)','')} está en ${best.key} km/h`;
-  $('ssSub').textContent=`Con ${price.toLocaleString('es-ES')} €/${u} y tu hora a ${vot} €/h, ${S.dir==='increasing'?'saliendo de':'hacia'} Madrid. Por encima de esa consigna pagas más en combustible de lo que vale el tiempo que ganas; por debajo, al revés.`;
+  $('ssSub').textContent=`Con ${price.toLocaleString('es-ES')} €/${u} y tu hora a ${vot} €/h, sentido ${dirTxt()}. Por encima de esa consigna pagas más en combustible de lo que vale el tiempo que ganas; por debajo, al revés.`;
   // Coste
   const svg=$('cCost'),W=svg.clientWidth||600,H=300,m={l:52,r:14,t:22,b:30};
   const rows=sw.map(x=>({k:x.key,f:price*x.energy,t:vot*x.timeS/3600}));
@@ -272,16 +273,19 @@ function renderSS(){
   // Filas por radial
   $('ssRows').innerHTML=ROADS.map(r=>{const dd=cache[r+'-'+S.dir];if(!dd)return'';const vv=vehOf(dd),bb=vv.sweep.reduce((a,x)=>cost(x)<cost(a)?x:a),pp=vv.plans.reduce((a,p)=>cost(p)<cost(a)?p:a),b120=vv.baseline;
     const gain=cost(b120)-cost(pp);
-    return `<div class="row"><b>${esc(dd.label.split(' ')[0])}</b><div class="bar" title="Banda 80–120 km/h"><s style="width:${(bb.key-80)/40*100}%"></s><i style="left:calc(${(bb.key-80)/40*100}% - 2px)"></i></div><div class="v"><b>${bb.key} km/h</b> fijo · plan por tramos ahorra ${fmt(gain,2)} € frente a 120</div></div>`}).join('');
+    return `<div class="row"><b>${esc(short(r))}</b><div class="bar" title="Banda 80–120 km/h"><s style="width:${(bb.key-80)/40*100}%"></s><i style="left:calc(${(bb.key-80)/40*100}% - 2px)"></i></div><div class="v"><b>${bb.key} km/h</b> fijo · plan por tramos ahorra ${fmt(gain,2)} € frente a 120</div></div>`}).join('');
 }
-$('ssRoad').innerHTML=ROADS.map(r=>`<option value="${r}">${r.toUpperCase().replace('A','A-')}</option>`).join('');
-$('ssRoad').value=S.ssRoad;
 $('ssRoad').onchange=e=>{S.ssRoad=e.target.value;renderSS()};
 $('ssVot').oninput=e=>{S.ssVot=+e.target.value;renderSS()};
 $('ssPrice').oninput=e=>{const p=parseFloat(e.target.value);if(p>0){S.price=p;renderSS()}};
 new ResizeObserver(()=>renderSS()).observe($('cCost'));
 
 (async()=>{
+  const idx=await (await fetch('data/index.json')).json();
+  for(const x of idx)LABEL[x.id]=x.label;
+  ROADS=[...new Set(idx.map(x=>x.road))].sort((a,b)=>(parseInt(a.replace(/\D/g,''))-parseInt(b.replace(/\D/g,'')))||a.localeCompare(b));
+  const opts=ROADS.map(r=>`<option value="${esc(r)}">${esc(LABEL[r+'-increasing']||LABEL[r+'-decreasing'])}</option>`).join('');
+  $('pick').innerHTML='<option value="">Elige una autovía…</option>'+opts;$('ssRoad').innerHTML=opts;$('ssRoad').value=S.ssRoad;
   const list=await loadDir(S.dir);
   $('veh').innerHTML=list[0].vehicles.map(v=>`<option value="${esc(v.vehicleId)}">${esc(v.vehicleLabel)}</option>`).join('');
   $('veh').value=S.veh;$('vot').value=S.vot;

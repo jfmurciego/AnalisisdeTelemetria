@@ -106,8 +106,8 @@ export interface MapPlan {
   timeS: number;
   /** Consigna por tramo, codificada por tramos iguales. */
   speeds: [number | null, number][];
-  /** Avisos compactos: [m de anuncio, km/h objetivo, texto]. */
-  cues: [number, number, string][];
+  /** Avisos compactos: [m de anuncio, km/h objetivo, texto, índice del tramo de anuncio]. */
+  cues: [number, number, string, number][];
 }
 
 export interface MapVehicleLayer {
@@ -143,6 +143,18 @@ export interface MapBuildOptions {
   sweepKph?: number[];
 }
 
+/** Índice del tramo que contiene la distancia dada (búsqueda binaria sobre startM). */
+export function segmentIndexAt(segments: { startM: number }[], distanceM: number): number {
+  let lo = 0;
+  let hi = segments.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (segments[mid].startM <= distanceM) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 function toMapPlan(plan: SpeedPlan, vot: number): MapPlan {
@@ -151,7 +163,7 @@ function toMapPlan(plan: SpeedPlan, vot: number): MapPlan {
     energy: round(plan.totals.netFuelL, 3),
     timeS: Math.round(plan.totals.timeS),
     speeds: runLengthEncode(plan.segments.map((s) => s.speedKph)),
-    cues: buildSpeedCues(plan.segments).map((c) => [Math.round(c.announceAtM), c.targetKph, c.voiceText]),
+    cues: buildSpeedCues(plan.segments).map((c) => [Math.round(c.announceAtM), c.targetKph, c.voiceText, segmentIndexAt(plan.segments, c.announceAtM)]),
   };
 }
 

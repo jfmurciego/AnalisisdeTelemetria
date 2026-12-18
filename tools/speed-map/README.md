@@ -1,6 +1,6 @@
 # Mapa de velocidad óptima
 
-Página estática (Leaflet, sin teselas) con la consigna recomendada por tramo de 200 m en las radiales A-1 a A-6, ambos sentidos, y la curva sweet spot consumo–tiempo–precio por radial.
+Página estática (Leaflet, sin teselas) con la consigna recomendada por tramo de 200 m en 27 autovías y autopistas (radiales A-1 a A-6 y otras 21), ambos sentidos, y la curva sweet spot consumo–tiempo–precio por vía. Las vías importadas en trozos (`.partN-pk<PK>`) se recolocan sobre la distancia del perfil y el hueco entre trozos no se dibuja.
 
 ## Generar los datos
 

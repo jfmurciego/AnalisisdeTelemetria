@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { GENERIC_COMPACT_DIESEL } from "../lib/model/vehicle-catalog.ts";
-import { buildRouteLayer, constantSpeedSweep, locator, runLengthDecode, runLengthEncode, sweetSpotIndex, tripCostEur } from "../lib/optimizer/speed-map.ts";
+import { buildRouteLayer, segmentIndexAt, constantSpeedSweep, locator, runLengthDecode, runLengthEncode, sweetSpotIndex, tripCostEur } from "../lib/optimizer/speed-map.ts";
 import { buildSegments } from "../lib/optimizer/speed-profile.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
@@ -61,4 +61,12 @@ test("route layer: speeds never exceed the limit and higher VdT never travels sl
   }
   // El plan de consumo no gasta más que la consigna fija a 120.
   assert.ok(plans[0].energy <= layer.vehicles[0].baseline.energy);
+});
+
+test("segmentIndexAt finds the containing segment, also across gaps", () => {
+  const segs = [{ startM: 0 }, { startM: 200 }, { startM: 5000 }, { startM: 5200 }];
+  assert.equal(segmentIndexAt(segs, 0), 0);
+  assert.equal(segmentIndexAt(segs, 399), 1);
+  assert.equal(segmentIndexAt(segs, 3000), 1);
+  assert.equal(segmentIndexAt(segs, 5300), 3);
 });

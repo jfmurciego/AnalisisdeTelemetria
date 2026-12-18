@@ -23,7 +23,7 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - `scripts/route-cues.ts`: plan y avisos de una ruta con PK y coordenadas (CSV y GeoJSON), a partir de los perfiles del importador.
 - Informe de las radiales A-1 a A-6 (`docs/analysis/radiales.md`).
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
-- Mapa de velocidad óptima por tramo de las radiales A-1 a A-6 en ambos sentidos (`tools/speed-map/`): selector de sentido, coche y prioridad consumo / coste € / tiempo, avisos de consigna y curva sweet spot consumo–tiempo–precio por radial.
+- Mapa de velocidad óptima por tramo de 27 autovías y autopistas (A-1 a A-6 y otras 21) en ambos sentidos (`tools/speed-map/`): selector de sentido, coche y prioridad consumo / coste € / tiempo, avisos de consigna y curva sweet spot consumo–tiempo–precio por radial.
 - `lib/optimizer/speed-map.ts` (v0.1.0) y `scripts/build-speed-map.ts`: capa de mapa por ruta, barrido de consigna fija y sweet spot del viaje completo.
 
 ### Fixed
