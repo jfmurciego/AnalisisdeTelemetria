@@ -1,4 +1,6 @@
-# Arquitectura objetivo
+# Arquitectura objetivo (telemetría local)
+
+La visión para toda la red de carreteras está en [plataforma-nacional.md](plataforma-nacional.md).
 
 ## Principios
 
