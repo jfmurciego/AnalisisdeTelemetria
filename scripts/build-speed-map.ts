@@ -100,7 +100,7 @@ for (const id of routes) {
 }
 
 // Índice de rutas disponibles en la salida (incluye las generadas en otras ejecuciones).
-const index: { id: string; road: string; direction: string; label: string; km: number }[] = [];
+const index: { id: string; road: string; direction: string; label: string; km: number; bbox: number[] }[] = [];
 const sections: { base: string; direction: string; a: number; b: number; road: string; label: string }[] = [];
 // Las vías discontinuas van en secciones (<vía>-<sentido>-pk<desde>-<hasta>): cada sección es una vía más del selector.
 for (const f of (await readdir(outDir)).filter((f) => /-(increasing|decreasing)(-pk[\d.]+-[\d.]+)?\.json$/.test(f)).sort()) {
@@ -117,6 +117,10 @@ for (const f of (await readdir(outDir)).filter((f) => /-(increasing|decreasing)(
     label = twin ? twin.label : `${layer.label} · PK ${section[1]}–${section[2]}`;
     sections.push({ base, direction: layer.direction, a, b, road, label });
   }
-  index.push({ id: layer.routeId, road, direction: layer.direction, label, km: Math.round(layer.grade.length * layer.segmentLengthM / 100) / 10 });
+  // Caja [latMín, lonMín, latMáx, lonMáx] para que la app de conducción cargue solo las vías cercanas al GPS.
+  const lats = (layer.lat as (number | null)[]).filter((x): x is number => x != null);
+  const lons = (layer.lon as (number | null)[]).filter((x): x is number => x != null);
+  const bbox = [Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons)].map((x) => Math.round(x * 1e4) / 1e4);
+  index.push({ id: layer.routeId, road, direction: layer.direction, label, km: Math.round(layer.grade.length * layer.segmentLengthM / 100) / 10, bbox });
 }
 await writeFile(join(outDir, "index.json"), JSON.stringify(index));
