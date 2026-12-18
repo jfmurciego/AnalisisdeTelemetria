@@ -24,10 +24,11 @@ La primera causa es la importante y es una **conclusión física, no un fallo de
 ## Cambios
 
 1. **Codo de alta carga** en el modelo (`highLoadKneeW`, `highLoadPenalty`): por encima de una potencia en rueda (35 kW en el híbrido genérico) cada kW extra cuesta un 30 % más. Es un **supuesto** y se calibrará con RPM y caudal medidos en subidas reales (las sesiones del Kia ya tienen RPM y caudal; falta pendiente, es decir GPS o alineación con el perfil).
-2. **Tramos adaptativos por rasante**: celdas de 100 m que solo se agrupan mientras la pendiente no cambie más de 0,75 puntos y el límite sea el mismo. Una recta larga es un tramo; cada cambio de rasante abre otro. En la A-6: 1.850 tramos en lugar de 2.945 fijos, pero cada uno homogéneo.
+2. **Tramos adaptativos por rasante**: celdas de 50 m (el perfil viene cada 25 m) que solo se agrupan mientras la pendiente no cambie más de 0,75 puntos y el límite sea el mismo. Una recta larga es un tramo; cada cambio de rasante abre otro. En la A-6: unos 2.740 tramos homogéneos en lugar de 2.945 fijos que mezclaban rasantes.
 3. **Banda amplia configurable** (por ejemplo 90–130 km/h).
 4. **Límite legal como capa aparte**: el optimizador puede ignorarlo para calcular la "capa física" (qué haría el coche si solo importara la energía) y aplicarlo para los avisos al conductor. **Los avisos de conducción siempre respetan el límite**: no publicamos recomendaciones de superar la velocidad máxima.
-5. **Avisos detallados** para revisar el plan (cambios de 2 km/h cada 400 m), separados de los avisos de conducción.
+5. **Regeneración sin abono por defecto**: abonar toda la energía regenerada hacía casi gratis frenar en bajada y quitaba el incentivo a llegar a la cima más despacio. En bajadas largas la batería del híbrido se llena; solo se abonará cuando haya SOC medido.
+6. **Avisos detallados** para revisar el plan (cambios de 2 km/h cada 400 m), separados de los avisos de conducción.
 
 ## Resultado en la A-6 Madrid → A Coruña (híbrido genérico, valor del tiempo 18 €/h)
 
@@ -36,11 +37,11 @@ Velocidad media recomendada (km/h) según pendiente del tramo, en tramos con lí
 | Pendiente | −6 % | −5 % | −4 % | −3 % | −2 % | 0 % | +2 % | +3 % | +4 % | +5 % | +6 % |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Antes (200 m, banda 112–120, sin codo) | 120 | 119 | 118 | 118 | 119 | 120 | 118 | 118 | 117 | 116 | 115 |
-| Ahora, con límite legal (banda 90–120) | 118 | 119 | 118 | 117 | 119 | 119 | 118 | 116 | 112 | 107 | 103 |
-| Ahora, capa física (banda 90–130, sin límite) | 126 | 126 | 124 | 123 | 122 | 121 | 119 | 117 | 115 | 110 | 108 |
+| Ahora, con límite legal (banda 90–120) | 118 | 118 | 117 | 117 | 118 | 119 | 117 | 115 | 111 | 108 | 104 |
+| Ahora, capa física (banda 90–130, sin límite) | 126 | 125 | 124 | 123 | 122 | 121 | 119 | 117 | 114 | 112 | 108 |
 
-- La consigna ya **baja 10–17 km/h en las subidas fuertes** y, en la capa física, **sube 4–6 km/h en las bajadas**.
-- Con límite legal y valor del tiempo de 18 €/h, la A-6 completa: −5,1 % de combustible con +1,9 % de tiempo. Con la segmentación y la banda anteriores (y el mismo modelo con codo) salía −3,6 % con +1,3 %.
+- La consigna ya **baja 11–15 km/h en las subidas fuertes** y, en la capa física, **sube 4–6 km/h en las bajadas**. Con límite legal, antes de las bajadas fuertes la consigna cae unos kilómetros por hora para que la gravedad la devuelva a 120 sin frenar.
+- Con límite legal y valor del tiempo de 18 €/h, la A-6 completa: −5,9 % de combustible con +2,2 % de tiempo (Madrid → A Coruña) y −5,8 % con +2,4 % en sentido contrario. Con la segmentación y la banda anteriores (y el mismo modelo con codo) salía −3,6 % con +1,3 %.
 - En el Guadarrama (km 41–47) el límite es 100 km/h: ahí manda la señal, no el optimizador.
 
 ## Lo que sigue sin resolver

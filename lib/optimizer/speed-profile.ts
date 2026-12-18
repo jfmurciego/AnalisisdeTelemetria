@@ -44,7 +44,12 @@ export interface OptimizationObjective {
   fuelPriceEurPerL: number;
   /** Valor del tiempo del conductor, €/h. 0 = solo consumo. */
   valueOfTimeEurPerH: number;
-  /** Contabilizar la regeneración como litros ahorrados. */
+  /**
+   * Contabilizar la regeneración como litros ahorrados (por defecto, no).
+   * En bajadas largas la batería de un híbrido se satura y el resto se pierde en
+   * frenos; abonar toda la regeneración haría "gratis" frenar y quitaría el
+   * incentivo a llegar a la bajada más despacio. Solo activar con SOC medido.
+   */
   creditRegen?: boolean;
 }
 
@@ -107,7 +112,7 @@ export function forcedBrakingSegments(params: VehiclePhysicsParams, segments: Ro
 }
 
 export interface AdaptiveSegmentOptions {
-  /** Celda base, m. Ninguna rasante más corta que esto se distingue. */
+  /** Celda base, m (50 por defecto; el perfil viene cada 25 m). Ninguna rasante más corta que esto se distingue. */
   cellM?: number;
   /** Diferencia de pendiente (puntos %) que abre un tramo nuevo. */
   gradeTolerancePct?: number;
@@ -115,14 +120,14 @@ export interface AdaptiveSegmentOptions {
 }
 
 /**
- * Segmentación adaptativa por rasante: celdas de `cellM` (100 m) que se unen
+ * Segmentación adaptativa por rasante: celdas de `cellM` (50 m) que se unen
  * mientras la pendiente de la celda no se separe más de `gradeTolerancePct` de la
  * media del tramo en curso y el límite no cambie. Así una recta larga es un solo
  * tramo y cada cambio de rasante abre uno nuevo, en lugar de cortar cada 200 m
  * mezclando subida y bajada en el mismo tramo.
  */
 export function buildAdaptiveSegments(points: ProfilePoint[], options: AdaptiveSegmentOptions = {}): RoadSegment[] {
-  const cells = buildSegments(points, options.cellM ?? 100);
+  const cells = buildSegments(points, options.cellM ?? 50);
   const tolerance = options.gradeTolerancePct ?? 0.75;
   const maxLength = options.maxLengthM ?? 2000;
   const merged: RoadSegment[] = [];
@@ -178,7 +183,7 @@ const BELOW_BAND_PENALTY_EUR_PER_KPH = 1000;
 
 function evaluate(params: VehiclePhysicsParams, segment: RoadSegment, speedKph: number, entryKph: number, objective: OptimizationObjective, env: Environment) {
   const energy = segmentEnergy(params, segment.lengthM, segment.gradePct, kphToMs(speedKph), kphToMs(entryKph), env);
-  const creditL = objective.creditRegen === false ? 0 : batteryToFuelL(params, energy.regenJ);
+  const creditL = objective.creditRegen === true ? batteryToFuelL(params, energy.regenJ) : 0;
   const costEur = objective.fuelPriceEurPerL * (energy.fuelL - creditL) + objective.valueOfTimeEurPerH * (energy.timeS / 3600);
   return { ...energy, costEur };
 }

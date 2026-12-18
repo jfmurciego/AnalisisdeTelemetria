@@ -55,8 +55,9 @@ test("optimizer never exceeds band or posted limits", async () => {
   const segments = await syntheticSegments();
   const plan = optimizeSpeedProfile(vehicle, segments, { minKph: 90, maxKph: 120 }, { ...objective, valueOfTimeEurPerH: 20 });
   for (const s of plan.segments) {
-    assert.ok(s.speedKph >= 90 && s.speedKph <= 120);
-    if (s.speedLimitKph !== undefined) assert.ok(s.speedKph <= s.speedLimitKph);
+    const max = Math.min(120, s.speedLimitKph ?? Infinity);
+    // Bajo un límite inferior a la banda, la banda se desplaza conservando su anchura.
+    assert.ok(s.speedKph >= Math.min(90, max - 30) && s.speedKph <= max);
   }
 });
 
