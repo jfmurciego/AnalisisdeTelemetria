@@ -130,7 +130,6 @@ footer p{margin:0 0 8px;max-width:110ch}
 <div><label for="to">Hasta</label><select id="to"></select></div>
 <div><label for="veh">Coche</label><select id="veh"></select></div>
 <div><span class="lbl">Optimizar por</span><div class="seg" id="mode"></div></div>
-<div><label for="band">Margen</label><select id="band"><option value="5">±5</option><option value="10">±10</option><option value="15">±15</option><option value="20">±20</option></select></div>
 </div>
 <div class="modeinfo" id="modeInfo"></div>
 </div></header>
@@ -188,10 +187,10 @@ footer p{margin:0 0 8px;max-width:110ch}
 <svg id="chart" role="img" aria-label="Coste, consumo y tiempo según la velocidad"></svg>
 </div></section>
 <footer><div class="wrap">
-<p><b>Cómo se calcula.</b> El perfil de la carretera (un punto cada 25 m, cota del IGN) se corta en celdas de 50 m. Las celdas seguidas con la misma pendiente (±0,75 puntos) se unen en un <b>tramo de rasante</b>, de hasta 2 km: una recta larga es un tramo y cada cambio de rasante abre otro. Un optimizador (programación dinámica) elige una velocidad por tramo de rasante dentro del margen, en pasos de 1 km/h, con aceleraciones suaves y cobrando la energía de cada cambio. Los tramos seguidos con la misma velocidad forman una <b>consigna</b>; ninguna dura menos de 300 m. <b>Consumo</b>: llegar a la misma hora que a velocidad fija gastando lo mínimo. <b>Tiempo</b>: gastar lo mismo llegando antes. <b>Coste €</b>: mínimo de combustible más tiempo valorado con tu precio y tu hora.</p>
-<p><b>Qué esperar.</b> Dos efectos mueven la consigna. En <b>bajadas fuertes</b> (más del 3–4 % a 120) la gravedad empuja más de lo que frena el aire: a velocidad fija el coche tendría que frenar y esa energía se pierde, así que compensa dejarlo correr y llegar algo más despacio arriba. En <b>subidas fuertes</b> solo compensa aflojar si el motor rinde peor con mucha carga: en los coches genéricos se supone un codo por encima de unos 40 kW; en tu Kia los datos no lo muestran, así que en subida la consigna apenas se mueve y el ahorro sale de las bajadas. En llano y pendientes suaves casi no compensa variar: la palanca grande sigue siendo la velocidad de referencia. Ahorro típico con tu Kia a igual hora: casi nulo en la meseta y en torno al 2 % en puertos como Manzanal y Piedrafita.</p>
+<p><b>Cómo se calcula.</b> El perfil de la carretera (un punto cada 25 m, cota del IGN) se corta en celdas de 50 m. Las celdas seguidas con la misma pendiente (±0,75 puntos) se unen en un <b>tramo de rasante</b>, de hasta 2 km: una recta larga es un tramo y cada cambio de rasante abre otro. Un optimizador (programación dinámica) elige una velocidad por tramo de rasante entre 60 y 150 km/h, en pasos de 1 km/h, con aceleraciones suaves y cobrando la energía de cada cambio. Los tramos seguidos con la misma velocidad forman una <b>consigna</b>; ninguna dura menos de 300 m. <b>Consumo</b>: llegar a la misma hora que a velocidad fija gastando lo mínimo. <b>Tiempo</b>: gastar lo mismo llegando antes. <b>Coste €</b>: mínimo de combustible más tiempo valorado con tu precio y tu hora.</p>
+<p><b>Qué esperar.</b> En <b>subidas</b> tu Kia v4 reduce de marcha y sube de régimen cuando le pides mucho par, y ahí gasta más por cada km/h: en modo coste la consigna baja (con tu hora a 10 €/h, unos 100–105 km/h en La Mota del Marqués, Guadarrama, Manzanal o Piedrafita). En <b>bajadas fuertes</b> la gravedad empuja más de lo que frena el aire y compensa dejarlo correr. En llano manda la velocidad de referencia y lo que vale tu hora: con 15 €/h las subidas se quedan en 112–120.</p>
 <p><b>Límites.</b> La consigna no se recorta al límite legal; solo hay un aviso discreto y desactivable. La responsabilidad de la velocidad es del conductor. Los avisos son orientativos y no sustituyen a la señalización ni al tráfico.</p>
-<p><b>Datos.</b> "Tu Kia": calibrado con tu pasada La Bañeza–Madrid de Car Scanner, colocada sobre el perfil de la A-6: caudal ≈ 1,84 + 0,31·P[kW] L/h con el motor en marcha (rendimiento sostenido 36 %), motor apagado sin carga; en llano 5,4 L/100 a 100 km/h, 6,05 a 120 y 7,6 a 150 (fuera de 100–135 km/h es extrapolación). Para decidir se usa su variante convexa; los litros que ves son los del ajuste. La regeneración no se descuenta en híbridos. El resto de coches son genéricos. Geometría © OpenStreetMap contributors (ODbL); altimetría IGN MDT25 (CC BY 4.0); mapa base Natural Earth; municipios es-atlas (IGN) con padrón INE. Motor v<span id="ver"></span>.</p>
+<p><b>Datos.</b> "Tu Kia v4": ajustado con tu pasada La Bañeza–Madrid del 5-9 (velocidad, caudal y RPM por OBD, colocada sobre el perfil IGN de la A-6): marchas medidas (6ª 46,0 · 5ª 37,5 · 4ª 27,8 km/h por 1000 rpm), cambio a 5ª con ≈ 105 Nm y a 4ª con ≈ 130 Nm, fricción según el régimen (Heywood, 1,58 L) y rendimiento indicado 0,398; motor apagado sin carga. Fuera de 85–140 km/h es extrapolación. El v3 lineal queda para comparar. La regeneración no se descuenta en híbridos. El resto de coches son genéricos. Geometría © OpenStreetMap contributors (ODbL); altimetría IGN MDT25 (CC BY 4.0); mapa base Natural Earth; municipios es-atlas (IGN) con padrón INE. Motor v<span id="ver"></span>.</p>
 </div></footer>
 <div id="toast" hidden></div>
 
@@ -211,11 +210,13 @@ const distTxt=m=>m>=1000?fmt(m/1000,1)+' km':Math.round(m/50)*50+' m';
 const DIRS=[['increasing','PK ↑'],['decreasing','PK ↓']];
 const MODES=[['consumo','Consumo'],['tiempo','Tiempo'],['coste','Coste €']];
 const MODEINFO={consumo:'Consumo: llegas a la misma hora que yendo a velocidad fija y gastas lo mínimo.',tiempo:'Tiempo: gastas lo mismo que yendo a velocidad fija y llegas lo antes posible.',coste:'Coste €: mínimo de combustible más tiempo valorado con tu hora (ajústala abajo, en el sweet spot).'};
-const S={road:'a6',dir:'increasing',veh:E.VEHICLES[0].id,v:120,a:0,b:null,mode:'consumo',band:10,vot:15,price:null,lim:true,ov:{},pick:null};
-try{const s=JSON.parse(localStorage.getItem('consigna2')||'{}');for(const k of ['road','dir','veh','v','mode','band','vot','lim'])if(k in s)S[k]=s[k]}catch{}
+const S={road:'a6',dir:'increasing',veh:E.VEHICLES[0].id,v:120,a:0,b:null,mode:'coste',vot:15,price:null,lim:true,ov:{},pick:null};
+// Ajustes guardados: los de la versión anterior conservan vía, velocidad, hora y aviso; el modo pasa a coste y el Kia v3 al v4.
+try{const s3=localStorage.getItem('consigna3'),s=JSON.parse(s3||localStorage.getItem('consigna2')||'{}');for(const k of s3?['road','dir','veh','v','mode','vot','lim']:['road','dir','veh','v','vot','lim'])if(k in s)S[k]=s[k]}catch{}
+if(S.veh==='kia-hev-a6-fit')S.veh=E.VEHICLES[0].id;
 if(!E.VEHICLES.some(v=>v.id===S.veh))S.veh=E.VEHICLES[0].id;
 const layerId=(r,d)=>(INDEX.find(x=>x.road===r&&x.direction===d)||{}).id;
-const save=()=>{try{localStorage.setItem('consigna2',JSON.stringify({road:S.road,dir:S.dir,veh:S.veh,v:S.v,mode:S.mode,band:S.band,vot:S.vot,lim:S.lim}))}catch{}};
+const save=()=>{try{localStorage.setItem('consigna3',JSON.stringify({road:S.road,dir:S.dir,veh:S.veh,v:S.v,mode:S.mode,vot:S.vot,lim:S.lim}))}catch{}};
 const cache={};let INDEX=[],cur=null,R0=null,BASE=null;
 $('ver').textContent=E.ENGINE_VERSION;
 $('veh').innerHTML=E.VEHICLES.map(v=>`<option value="${v.id}">${esc(v.label)}</option>`).join('');
@@ -335,7 +336,7 @@ async function selectRoad(fit){
 function pressAll(){
   for(const b of $('dir').children){b.setAttribute('aria-pressed',b.dataset.k===S.dir);b.disabled=!layerId(S.road,b.dataset.k)}
   for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.k===S.mode);
-  $('modeInfo').textContent=MODEINFO[S.mode];$('band').value=S.band;
+  $('modeInfo').textContent=MODEINFO[S.mode];
 }
 
 /* ---------- Cálculo ---------- */
@@ -344,7 +345,7 @@ function compute(fit){
   const p=veh(),segs=[];for(let i=S.a;i<S.b;i++)segs.push({len:cur.segmentLengthM,grade:cur.grade[i],limit:cur._lim[i]??null});
   if(S.price==null){S.price=p.price;$('price').value=p.price}
   $('unit').textContent='€/'+p.energyUnit;
-  const plan=E.blockPlan(p,segs,S.v,{mode:S.mode,below:S.band,above:S.band,price:S.price,vot:S.vot,overrides:S.ov});
+  const plan=E.blockPlan(p,segs,S.v,{mode:S.mode,min:60,max:150,price:S.price,vot:S.vot,overrides:S.ov});
   R0={p,segs,plan,rows:E.sweep(p,segs,80,150)};
   renderKpis();renderRoute(fit);renderBlocks();renderProfile();renderChart();
   if(NAV.on)navReset();
@@ -439,7 +440,7 @@ function renderBlocks(){
 <div class="bt">${blockTitle(b)}${S.lim&&lim!=null&&b.kph>lim?`<span class="lim">lím. ${lim}</span>`:''}</div>
 <div class="bm">${d.pk[i0]!=null?`<span>PK ${fmt(d.pk[i0],1)}–${fmt(d.pk[i1],1)}</span>`:''}${place?`<span>${esc(place)}</span>`:''}</div>
 <div class="bm"><span><b>${fmt(b.energy,2)} ${u}</b> · ${fmt(b.energy/b.lengthM*1e5,1)} ${u}/100</span><span>${ms(b.time)}</span><span class="${de>0.0005?'dpos':de<-0.0005?'dneg':''}">${sgn(de,2)} ${u}, ${sgn(dt,0)} s vs ${S.v}</span></div>
-<div class="adj"><button data-d="-1" aria-label="Bajar 1 km/h en este bloque">−</button><button data-d="1" aria-label="Subir 1 km/h en este bloque">+</button>${b.manual?`<button data-d="0" aria-label="Volver a la óptima">↺</button><span>óptima ${b.optimalKph}</span>`:''}${b.bandLimited&&!b.manual?`<span class="edge" title="La óptima está en el borde del margen. Con un margen mayor podría cambiar.">toca el margen ±${S.band}</span>`:''}</div>
+<div class="adj"><button data-d="-1" aria-label="Bajar 1 km/h en este bloque">−</button><button data-d="1" aria-label="Subir 1 km/h en este bloque">+</button>${b.manual?`<button data-d="0" aria-label="Volver a la óptima">↺</button><span>óptima ${b.optimalKph}</span>`:''}${b.bandLimited&&!b.manual?`<span class="edge" title="La óptima está en el extremo del rango que se busca (60–150 km/h).">en el extremo ${b.kph<=60?60:150}</span>`:''}</div>
 </div></li>`}).join('');
 }
 function focusBlock(bi,fly){
@@ -604,7 +605,6 @@ $('veh').onchange=e=>{S.veh=e.target.value;S.price=null;S.ov={};save();compute(f
 $('road').onchange=e=>{S.road=e.target.value;S.a=0;S.b=null;selectRoad(true)};
 $('dir').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){S.dir=b.dataset.k;S.a=0;S.b=null;drawNetwork();selectRoad(true)}};
 $('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.k;S.ov={};pressAll();save();compute(false)}};
-$('band').onchange=e=>{S.band=+e.target.value;S.ov={};save();compute(false)};
 $('vot').oninput=e=>{const v=parseFloat(e.target.value);if(v>=0){S.vot=v;save();compute(false)}};
 $('price').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){S.price=v;compute(false)}};
 $('optLim').onchange=e=>{S.lim=e.target.checked;save();renderBlocks()};
