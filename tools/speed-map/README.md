@@ -5,7 +5,8 @@ Un mapa que te dice **a qué velocidad poner el control de crucero en cada tramo
 ## Cómo se usa
 
 1. **Arriba eliges** la vía, el sentido, desde dónde y hasta dónde (por ejemplo, Collado Villalba → La Bañeza), tu coche y qué quieres optimizar:
-   - **Consumo**: llegas a la misma hora que yendo siempre a la misma velocidad, gastando lo mínimo.
+   - **Consumo** (por defecto): vas a tu velocidad en llano y en bajadas, y en las subidas bajas según la pendiente. La regla se puede cambiar; por defecto, nada hasta el 1 %, −20 km/h al 3 % y −30 km/h al 5 % (entre medias se interpola y nunca baja de 60).
+   - **Misma hora**: llegas a la misma hora que yendo siempre a la misma velocidad, gastando lo mínimo.
    - **Tiempo**: gastas lo mismo y llegas lo antes posible.
    - **Coste €**: el equilibrio entre combustible y tu tiempo, con el precio del litro y lo que vale para ti una hora.
 2. **Mueve la velocidad de referencia** (de 80 a 150 km/h). Al momento ves los litros, el tiempo, los euros y el *sweet spot*, la velocidad fija que menos te cuesta.
@@ -27,7 +28,7 @@ El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se 
 - **En bajadas fuertes** (más del 3–4 % yendo a 120), la cuesta empuja más de lo que frena el aire. A velocidad fija, el coche tendría que frenar y esa energía se pierde. Compensa dejarlo correr y llegar a la bajada algo más despacio.
 - **En subidas fuertes** tu Kia v4 reduce de marcha y sube de vueltas, y cada km/h cuesta más. En modo coste la consigna baja: con tu hora a 10 €/h, unos 100–105 km/h en La Mota del Marqués, Guadarrama, Manzanal o Piedrafita; con 15 €/h se queda en 112–120.
 - **En llano y en pendientes suaves** casi no compensa variar. Ir más rápido en un sitio para ir más despacio en otro gasta más por el aire.
-- **El modo por defecto es Coste €**: busca entre 60 y 150 km/h la velocidad de cada tramo que minimiza combustible más tu tiempo. Lo que más mueve el resultado es lo que vale para ti una hora.
+- **Coste €** busca entre 60 y 150 km/h la velocidad de cada tramo que minimiza combustible más tu tiempo. Lo que más mueve el resultado es lo que vale para ti una hora.
 
 ## Tu coche ("Tu Kia")
 
