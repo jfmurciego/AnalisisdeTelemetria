@@ -125,3 +125,36 @@ Resultado en la A-6 con la v3, frente a 120 fijo:
 
 Limitaciones: fuera de 105–135 km/h y de 42 kW es extrapolación física. Los repechos cortos (< 1 min) cuestan
 menos de lo que dice el modelo, porque los cubre la batería.
+
+## Subidas y bajadas del Kia, medidas bloque a bloque
+
+Método: la pasada A-6 se corta en 587 bloques de 500 m (≈ 300 km), con la distancia por odometría y la
+cota y la pendiente del perfil IGN. En cada bloque, la potencia media en rueda sale por física
+(rodadura + aire + gravedad + energía cinética) y el consumo, del caudal medido. Los ficheros no traen
+par ni carga del motor en carretera, y la "potencia" que registra la app se deriva del propio caudal, así
+que no aporta información independiente.
+
+| Pendiente del bloque | n | v media | P rueda | L/100 medido | L/100 modelo v3 |
+|---|---|---|---|---|---|
+| −8 a −4 % | 11 | 120 | −7 kW | 2,0 | 0,0 |
+| −4 a −2 % | 17 | 121 | 4 kW | 3,7 | 2,3 |
+| −2 a −1 % | 41 | 121 | 10 kW | 4,7 | 4,1 |
+| −1 a 1 % | 349 | 120 | 18 kW | 6,0 | 6,1 |
+| 1 a 2 % | 51 | 121 | 25 kW | 7,1 | 8,1 |
+| 2 a 3 % | 25 | 118 | 29 kW | 8,1 | 9,2 |
+| 3 a 4 % | 7 | 117 | 34 kW | 8,8 | 10,7 |
+
+Caudal frente a potencia (442 bloques entre 100 y 135 km/h): q ≈ 3,08 + 0,271·P − 0,0021·P² L/h,
+con el término cuadrático negativo y significativo (error estándar 0,0007). Es decir, el coste de cada kW
+extra **baja** al subir la carga: el motor rinde mejor cargado y la batería ayuda en las subidas.
+No hay codo de alta carga en el rango medido (hasta unos 40 kW sostenidos).
+
+Subidas largas (2 km o más por encima del 1,5 %): 2,1 km al 4,0 %, 6,1 km al 2,5 % y 6,4 km al 2,8 %.
+Cada kWh de energía potencial cuesta 0,18–0,24 L, frente a 0,31 L que supone el modelo v3.
+En bajada el motor sigue gastando más de lo que el modelo supone (2–3,7 L/100), probablemente para cargar la batería.
+
+Consecuencia para el optimizador: con este coche, bajar la velocidad en las subidas no ahorra, y el
+modelo v3 lineal ya es conservador al respecto. Lo único que lo justificaría es un codo o un k₂ positivo,
+y los datos del Kia dicen lo contrario hasta 40 kW. Para probar rampas más duras (> 5 %, > 45 kW) hace
+falta otra pasada; para separar motor y batería, registrar el par o la carga calculada y la corriente de la
+batería híbrida en carretera (en esta app esos PID solo aparecen en los trayectos urbanos).
