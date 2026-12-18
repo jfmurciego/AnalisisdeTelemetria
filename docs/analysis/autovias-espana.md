@@ -8,7 +8,7 @@ Fecha: 2026-12-18 · 54 vías-sentido, 15.693 km · Perfiles del importador de c
 2. **Las vías con más bajadas fuertes son las que más premian aflojar**: A-67 hacia Santander, A-8, A-1, A-7, A-44 y A-52 rondan el 4 % con +2 % de tiempo. Las llanas (A-62, A-43, A-5, A-49, A-50) se quedan en 2,6–2,8 %.
 3. **El sentido importa tanto como la vía**: a 120 fijo, el consumo va de 5,4 a 6,7 L/100 km. La A-67 cuesta 5,5 L/100 km bajando hacia la costa y 6,6 L/100 km subiendo hacia la meseta.
 4. **Cada hora extra al volante ahorra entre 17 y 21 € en combustible con este híbrido**, sea cual sea la vía. Si tu hora vale menos, compensa bajar; si vale más, mantén 120.
-5. **Frenada forzada del crucero** (bajadas más pronunciadas que ≈ −3,9 % a 120): la A-52 hacia Vigo (45 km), la A-8 hacia Galicia (39 km) y la A-6 hacia A Coruña (35 km) son las que más tienen. Es donde un crucero predictivo o un aviso de "deja caer la velocidad antes de la cima" tiene más sentido.
+5. **Frenada forzada del crucero** (bajadas más pronunciadas que ≈ −3,9 % a 120): la A-52 hacia Vigo (45 km), la A-8 en sentido Galicia → País Vasco (39 km) y la A-6 hacia A Coruña (35 km) son las que más tienen. Es donde un crucero predictivo o un aviso de "deja caer la velocidad antes de la cima" tiene más sentido.
 
 ## Ranking por ahorro con +2 % de tiempo
 
