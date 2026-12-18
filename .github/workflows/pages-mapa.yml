@@ -1,0 +1,52 @@
+name: Publicar mapa de consignas (GitHub Pages)
+
+# Solo manual: alguien con permisos lo lanza desde Actions → "Run workflow".
+# Requiere activar GitHub Pages con origen "GitHub Actions" en Settings → Pages.
+on:
+  workflow_dispatch:
+    inputs:
+      data_url:
+        description: "URL del paquete de datos del mapa (.tar.gz con *.json, index.json, basemap.json y provincias.json), p. ej. un asset de una release"
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-mapa
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Descargar datos del mapa
+        env:
+          DATA_URL: ${{ inputs.data_url }}
+        run: |
+          mkdir -p map-data
+          curl -fsSL "$DATA_URL" | tar -xz -C map-data
+      - run: scripts/speed-map/package-site.sh map-data site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

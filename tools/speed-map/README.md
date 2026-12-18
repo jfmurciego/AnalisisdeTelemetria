@@ -31,11 +31,15 @@ El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se 
 
 ## Tu coche ("Tu Kia")
 
-El perfil "Tu Kia" se ha ajustado con tus pasadas de Car Scanner. Esas pasadas no guardaron posición GPS continua. La de Benavente a Madrid se ha colocado sobre el perfil de la A-6 haciendo coincidir el consumo medido con el que predice la cuesta. Encaja bien: la correlación es de 0,78, y baja a 0,26–0,41 si se desplaza 5–20 km. De ahí salen tres cosas:
+Es el coche por defecto y está calibrado con tus pasadas de Car Scanner. La pasada La Bañeza–Madrid se colocó sobre el perfil de la A-6, haciendo coincidir el consumo medido con el que predice la cuesta. De ahí sale el modelo:
 
-- En bajadas de más del 2 % el motor se apaga: el consumo es 0.
-- Con el motor en marcha, el consumo crece en línea recta con la potencia hasta 40 kW en las ruedas. Por encima apenas hay datos, así que el "codo" de rendimiento a partir de 40 kW es un **supuesto**.
-- La recarga de la batería en las bajadas no se descuenta del consumo, porque la batería de un híbrido es pequeña y se llena pronto.
+- con el motor en marcha, el consumo es de unos 1,16 + 0,178 × potencia en las ruedas (kW) + 0,025 × velocidad (km/h) litros por hora;
+- sin carga, el motor se apaga;
+- no se ha visto pérdida de rendimiento hasta 42 kW.
+
+Para decidir las consignas se usa una variante sin apagado de motor, porque con el apagado el optimizador alternaría acelerar y soltar sin sentido. Los litros que ves son los del ajuste.
+
+**Límite importante**: casi todo lo medido está entre 100 y 135 km/h. Fuera de ese rango la curva es una extrapolación. El mapa lo avisa, y entonces el *sweet spot* no es fiable. Con este ajuste la curva de consumo es muy plana con la velocidad, y por eso el plan casi no varía la consigna. Para afinarlo hacen falta pasadas a velocidad constante a 100, 110, 130 y 140 km/h.
 
 El resto de coches son perfiles genéricos.
 
@@ -50,23 +54,14 @@ El resto de coches son perfiles genéricos.
 
 ## Apéndice técnico
 
-**Motor** (`engine.js`, v0.4.0). Es un port en JavaScript de `lib/model/vehicle-physics.ts` y del optimizador de `lib/optimizer/speed-profile.ts`. `tests/speed-map-engine.test.ts` comprueba que da los mismos números que el código TypeScript:
-- energía por tramo;
-- programación dinámica;
-- segmentación por rasante (`buildAdaptiveSegments` frente a `rasanteSegments`).
+**Núcleo único**:
+- El planificador es `lib/optimizer/cruise-plan.ts` (v0.5.0), sobre `lib/model/vehicle-physics.ts`, `lib/model/vehicle-catalog.ts` y `buildAdaptiveSegments` de `lib/optimizer/speed-profile.ts`.
+- `tools/speed-map/engine.js` se genera con `node --experimental-strip-types scripts/build-speed-map-engine.ts`: vite empaqueta `tools/speed-map/engine-entry.ts`. No se versiona.
+- Las pruebas están en `tests/cruise-plan.test.ts`.
 
-**Modelo del coche**. El combustible de un tramo se calcula así:
-
-```
-(E⁺/η + k₂·P²·t + c·max(P − P_codo, 0)·t/η + P_base·t) / PCI
-```
-
-- `E⁺` es la energía positiva en rueda: rodadura, pendiente, aire y cambio de energía cinética.
-- La regeneración solo se descuenta en el eléctrico.
-
-**Planificador** (`blockPlan`):
+**Planificador** (`planCruise`):
 1. Celdas de 50 m (`grade50` en la capa de datos).
-2. Tramos por rasante: tolerancia de 0,75 puntos, máximo 2 km, se corta si cambia el límite.
+2. Tramos por rasante con `buildAdaptiveSegments`: tolerancia de 0,75 puntos, máximo 2 km, se corta si cambia el límite.
 3. Programación dinámica por tramo de rasante:
    - rejilla de 1 km/h en [V − margen, V + margen];
    - aceleración ≤ 0,4 m/s² y deceleración ≤ 0,5 m/s²;
@@ -75,7 +70,9 @@ El resto de coches son perfiles genéricos.
 4. λ se ajusta por bisección según el modo. Se guarda el mejor plan factible de todos los probados, con la velocidad fija como candidato.
 5. Las consignas de menos de 300 m se unen a la vecina más parecida.
 
-El cambio de velocidad se cobra repartido a lo largo del tramo de rasante, igual en la optimización que en la evaluación.
+El perfil de decisión (`decisionParams`) puede ser distinto del de evaluación. El cambio de velocidad se cobra repartido a lo largo del tramo de rasante, igual en la optimización que en la evaluación.
+
+**Publicar**: ver `docs/despliegue-mapa.md` (GitHub Pages, activación manual).
 
 **Generar los datos**:
 
