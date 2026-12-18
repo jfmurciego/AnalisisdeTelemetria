@@ -4,6 +4,13 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- README para público no técnico; la guía técnica pasa a `docs/DESARROLLO.md`.
+- Licencia MIT del código y ODbL 1.0 de los datos derivados, con atribuciones.
+- Metadatos de Zenodo (`.zenodo.json`, `docs/zenodo/dataset.zenodo.json`), `CITATION.cff` y guía de publicación.
+- Script que empaqueta los perfiles para Zenodo con sumas SHA-256 y bloqueo de datos privados.
+
 ## [0.3.0] - 2026-09-14
 
 ### Added

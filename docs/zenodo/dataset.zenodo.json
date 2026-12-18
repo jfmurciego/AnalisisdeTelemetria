@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "upload_type": "dataset",
+    "title": "Perfiles altimétricos de 27 autovías y autopistas españolas para el cálculo de velocidad de crucero óptima",
+    "description": "<p>Perfiles longitudinales de 27 autovías y autopistas españolas (A-1 a A-8, AP-7, AP-9, AP-68, A-23, A-66, A-92 y otras), en ambos sentidos, con un punto cada 25 m: posición, distancia, punto kilométrico provisional, altitud de rasante, altitud del terreno, pendiente, viaductos y túneles, límite de velocidad y marcas de calidad.</p><p>Geometría de OpenStreetMap (vía Overture Maps, 2026-12-16). Altitud del MDT25 del IGN, con Copernicus GLO-30 como relleno. Viaductos y túneles corregidos; pendientes superiores al 8 % reparadas y marcadas.</p><p>Generado con el software Análisis de Telemetría. <strong>Versión preliminar</strong>: el PK es la progresiva desde el inicio y no el PK oficial. No contiene telemetría real ni trayectos personales.</p><p>Atribución: © colaboradores de OpenStreetMap (ODbL 1.0); MDT25 © Instituto Geográfico Nacional (CC BY 4.0); produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>",
+    "creators": [
+      { "name": "Murciego, Jesus" }
+    ],
+    "license": "odbl-1.0",
+    "access_right": "open",
+    "language": "spa",
+    "version": "0.1.0",
+    "keywords": [
+      "perfil longitudinal",
+      "pendiente",
+      "autovías",
+      "España",
+      "OpenStreetMap",
+      "MDT25",
+      "Copernicus DEM",
+      "eco-driving",
+      "velocidad óptima"
+    ],
+    "related_identifiers": [
+      {
+        "identifier": "https://github.com/jfmurciego/AnalisisdeTelemetria",
+        "relation": "isSupplementTo",
+        "resource_type": "software"
+      },
+      {
+        "identifier": "https://www.openstreetmap.org",
+        "relation": "isDerivedFrom",
+        "resource_type": "dataset"
+      }
+    ],
+    "notes": "Datos derivados bajo ODbL 1.0. Las organizaciones de Copernicus no asumen responsabilidad alguna por el uso de estos datos. Ninguna de las fuentes respalda este trabajo."
+  }
+}

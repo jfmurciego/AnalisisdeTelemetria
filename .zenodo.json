@@ -1,0 +1,28 @@
+{
+  "upload_type": "software",
+  "title": "Análisis de Telemetría: velocidad de crucero óptima por tramo en autovías españolas",
+  "description": "<p>Herramientas abiertas para construir perfiles altimétricos de autovías y autopistas españolas (OpenStreetMap + MDT25 del IGN, con Copernicus GLO-30 como relleno), modelar el consumo de un vehículo y calcular la velocidad de crucero recomendada por tramo, con un mapa interactivo y un modo navegador.</p><p><strong>Versión preliminar.</strong> La segmentación del terreno y la sensibilidad a la pendiente están en revisión. Los resultados son orientativos y no constituyen consejo de conducción.</p><p>Los datos derivados (perfiles de 27 vías en ambos sentidos) se publican como conjunto de datos aparte bajo ODbL 1.0.</p>",
+  "creators": [
+    { "name": "Murciego, Jesus" }
+  ],
+  "license": "mit",
+  "access_right": "open",
+  "language": "spa",
+  "keywords": [
+    "eco-driving",
+    "velocidad óptima",
+    "control de crucero",
+    "perfil longitudinal",
+    "modelo digital del terreno",
+    "OpenStreetMap",
+    "autovías",
+    "España"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/jfmurciego/AnalisisdeTelemetria",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    }
+  ]
+}
