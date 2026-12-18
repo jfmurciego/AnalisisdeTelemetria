@@ -4,6 +4,33 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Modelo físico de carga en carretera con línea de Willans y crédito de regeneración híbrida (`lib/model/vehicle-physics.ts`).
+- Calibración por mínimos cuadrados de `CdA`, `Crr`, `η` y `P_base` con muestras estables (`lib/model/calibration.ts`).
+- Optimizador de consigna por tramos con programación dinámica: modos valor del tiempo, presupuesto de tiempo y frontera de Pareto.
+- Sweet spot de velocidad estacionaria y valor del tiempo de indiferencia entre consignas.
+- Avisos de consigna suavizados y redactados para voz.
+- Lector de perfiles `distance_m;elevation_m;speed_limit_kph`, script `scripts/optimize-route.ts` y perfil sintético de puerto.
+- Ventanas estables de telemetría para calibración y curva empírica consumo–velocidad por clases de 5 km/h.
+- Pendiente neutra, tramos de frenada forzada, banda de consigna `[set − 8, límite]` e inercia rotacional.
+- Script local `scripts/calibrate-from-telemetry.ts`: curva empírica y calibración provisional con sesiones privadas, solo agregados.
+- Calibración con η fijado cuando no hay variación de pendiente (sesiones sin GPS).
+- Panel "Optimizador de consigna" en la app: carga de perfil CSV, modos consumo / equilibrio / tiempo, precio, consigna, perfil y consigna recomendada frente a crucero fijo, avisos con lectura por voz (Web Speech API, local).
+- Término cuadrático de Willans (k₂·P²) en el modelo y en la calibración iterativa: subir más despacio pasa a tener valor cuando el motor pierde rendimiento a alta carga.
+- Catálogo de vehículos genéricos (utilitario gasolina, diésel, SUV, híbrido, eléctrico en kWh).
+- Análisis masivo (`lib/optimizer/batch.ts`, `scripts/batch-analysis.ts`) e informe sintético `docs/analysis/analisis-sintetico.md`.
+- `scripts/route-cues.ts`: plan y avisos de una ruta con PK y coordenadas (CSV y GeoJSON), a partir de los perfiles del importador.
+- Informe de las radiales A-1 a A-6 (`docs/analysis/radiales.md`).
+- Ranking nacional (`scripts/national-ranking.ts`) e informe de 27 autovías (`docs/analysis/autovias-espana.md`); `--vehicles` en el análisis masivo.
+- Auditoría de metodología (`docs/analysis/auditoria-metodologia.md`): codo de alta carga en el modelo, tramos adaptativos por rasante (celdas de 100 m), banda amplia, límite legal como capa configurable y avisos detallados.
+- Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
+
+### Fixed
+
+- La velocidad de entrada se limita al límite del primer tramo (los perfiles reales empiezan en zonas a 80).
+- Los avisos por límite de velocidad se emiten siempre, sin filtros de espaciado: la consigna anunciada nunca supera el límite del tramo.
+
 ## [0.3.0] - 2026-09-14
 
 ### Added
