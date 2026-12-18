@@ -221,6 +221,21 @@ function summarize(segments: SegmentPlan[], objective: OptimizationObjective, pa
   };
 }
 
+/**
+ * Reevalúa con otro modelo un plan ya decidido (mismas consignas por tramo).
+ * Sirve para decidir con un modelo convexo (estable para la programación dinámica)
+ * y medir el resultado con el modelo que mejor reproduce el consumo real.
+ */
+export function evaluatePlan(params: VehiclePhysicsParams, plan: SpeedPlan, objective: OptimizationObjective, entrySpeedKph?: number, env: Environment = STANDARD_ENVIRONMENT): SpeedPlan {
+  let previous = entrySpeedKph ?? plan.segments[0]?.speedKph ?? 0;
+  const planned = plan.segments.map((segment) => {
+    const result = evaluate(params, segment, segment.speedKph, previous, objective, env);
+    previous = segment.speedKph;
+    return { ...segment, timeS: result.timeS, fuelL: result.fuelL, regenJ: result.regenJ, brakeLossJ: result.brakeLossJ, costEur: result.costEur };
+  });
+  return summarize(planned, objective, params);
+}
+
 /** Plan de referencia: consigna fija (limitada por el máximo legal de cada tramo). */
 export function constantSpeedPlan(params: VehiclePhysicsParams, segments: RoadSegment[], cruiseKph: number, objective: OptimizationObjective, env: Environment = STANDARD_ENVIRONMENT): SpeedPlan {
   let previous = Math.min(cruiseKph, segments[0]?.speedLimitKph ?? Infinity);

@@ -5,16 +5,18 @@
  * Uso:
  *   node --experimental-strip-types scripts/route-cues.ts <ruta.optimizer.csv> [--profile ruta.profile.csv]
  *        [--vehicle generic-compact-hev] [--set 120] [--band 90-130] [--budget 2 | --vot 15]
- *        [--no-legal] [--detail] [--fixed-200] [--out prefijo]
+ *        [--no-legal] [--detail] [--fixed-200] [--decide-with id] [--out prefijo]
+ * --decide-with: decide el plan con otro modelo (p. ej. la envolvente convexa del Kia, estable
+ *   para la programación dinámica) y lo mide con --vehicle (el que reproduce el consumo real).
  * Por defecto: tramos adaptativos por rasante (celdas de 100 m) y límite legal respetado.
  * --no-legal genera la capa física (sin límite) para análisis; nunca para conducir.
  * --detail usa avisos detallados (2 km/h, 400 m) para revisar el plan.
  * Con --out escribe <prefijo>.cues.csv y <prefijo>.cues.geojson (fuera de Git); si no, imprime en consola.
  */
 import { readFile, writeFile } from "node:fs/promises";
-import { REFERENCE_ENERGY_PRICES, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
+import { KIA_PROFILES, REFERENCE_ENERGY_PRICES, VEHICLE_CATALOG } from "../lib/model/vehicle-catalog.ts";
 import { buildSpeedCues, DETAILED_CUE_OPTIONS } from "../lib/optimizer/cues.ts";
-import { buildAdaptiveSegments, buildSegments, constantSpeedPlan, optimizeSpeedProfile, optimizeWithTimeBudget } from "../lib/optimizer/speed-profile.ts";
+import { buildAdaptiveSegments, buildSegments, constantSpeedPlan, evaluatePlan, optimizeSpeedProfile, optimizeWithTimeBudget } from "../lib/optimizer/speed-profile.ts";
 import { parseRouteProfileCsv } from "../lib/route/profile-parser.ts";
 
 const args = process.argv.slice(2);
@@ -23,7 +25,7 @@ const opt = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const file = args[0];
-const vehicle = VEHICLE_CATALOG.find((v) => v.id === (opt("--vehicle") ?? "generic-compact-hev"));
+const vehicle = [...VEHICLE_CATALOG, ...KIA_PROFILES].find((v) => v.id === (opt("--vehicle") ?? "generic-compact-hev"));
 if (!file || !vehicle) {
   console.error("Uso: route-cues.ts <ruta.optimizer.csv> [--vehicle id] ...");
   process.exit(1);
@@ -35,11 +37,14 @@ const segments = args.includes("--fixed-200") ? buildSegments(points, 200) : bui
 const [bandMin, bandMax] = (opt("--band") ?? `${setKph - 8}-${setKph}`).split("-").map(Number);
 const legal = !args.includes("--no-legal");
 const band = { minKph: bandMin, maxKph: bandMax, entrySpeedKph: setKph, respectLegalLimits: legal };
+const decider = [...VEHICLE_CATALOG, ...KIA_PROFILES].find((v) => v.id === (opt("--decide-with") ?? vehicle.id)) ?? vehicle;
 const baseline = constantSpeedPlan(vehicle, segments, setKph, { fuelPriceEurPerL: price, valueOfTimeEurPerH: 0 });
+const decideBaseline = constantSpeedPlan(decider, segments, setKph, { fuelPriceEurPerL: price, valueOfTimeEurPerH: 0 });
 const vot = opt("--vot");
-const plan = vot !== undefined
-  ? optimizeSpeedProfile(vehicle, segments, band, { fuelPriceEurPerL: price, valueOfTimeEurPerH: Number(vot) })
-  : optimizeWithTimeBudget(vehicle, segments, band, price, baseline.totals.timeS, Number(opt("--budget") ?? 2));
+const decided = vot !== undefined
+  ? optimizeSpeedProfile(decider, segments, band, { fuelPriceEurPerL: price, valueOfTimeEurPerH: Number(vot) })
+  : optimizeWithTimeBudget(decider, segments, band, price, decideBaseline.totals.timeS, Number(opt("--budget") ?? 2));
+const plan = decider === vehicle ? decided : evaluatePlan(vehicle, decided, { fuelPriceEurPerL: price, valueOfTimeEurPerH: Number(vot ?? 0) }, setKph);
 const cues = buildSpeedCues(plan.segments, args.includes("--detail") ? DETAILED_CUE_OPTIONS : {});
 
 // Coordenadas por interpolación lineal sobre el perfil detallado.
@@ -67,7 +72,7 @@ if (profilePath) {
 
 const unit = vehicle.energyUnit ?? "L";
 const speeds = plan.segments.map((sg) => sg.speedKph);
-const summary = `${legal ? "" : "[CAPA FÍSICA, SIN LÍMITE LEGAL] "}${vehicle.label} · banda ${bandMin}–${bandMax} · ${segments.length} tramos · consigna ${Math.min(...speeds)}–${Math.max(...speeds)} km/h: fijo ${setKph} → ${baseline.totals.netFuelL.toFixed(2)} ${unit}, ${(baseline.totals.timeS / 60).toFixed(1)} min · plan → ${plan.totals.netFuelL.toFixed(2)} ${unit} (${((100 * (plan.totals.netFuelL - baseline.totals.netFuelL)) / baseline.totals.netFuelL).toFixed(1)} %), ${(plan.totals.timeS / 60).toFixed(1)} min (${((100 * (plan.totals.timeS - baseline.totals.timeS)) / baseline.totals.timeS).toFixed(1)} %) · ${cues.length} avisos`;
+const summary = `${legal ? "" : "[CAPA FÍSICA, SIN LÍMITE LEGAL] "}${vehicle.label}${decider === vehicle ? "" : ` (decidido con ${decider.label})`} · banda ${bandMin}–${bandMax} · ${segments.length} tramos · consigna ${Math.min(...speeds)}–${Math.max(...speeds)} km/h: fijo ${setKph} → ${baseline.totals.netFuelL.toFixed(2)} ${unit}, ${(baseline.totals.timeS / 60).toFixed(1)} min · plan → ${plan.totals.netFuelL.toFixed(2)} ${unit} (${((100 * (plan.totals.netFuelL - baseline.totals.netFuelL)) / baseline.totals.netFuelL).toFixed(1)} %), ${(plan.totals.timeS / 60).toFixed(1)} min (${((100 * (plan.totals.timeS - baseline.totals.timeS)) / baseline.totals.timeS).toFixed(1)} %) · ${cues.length} avisos`;
 const out = opt("--out");
 if (!out) {
   console.log(summary);

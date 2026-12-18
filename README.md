@@ -19,8 +19,9 @@ La idea final es un copiloto que te avise por voz, como un navegador: *"En 400 m
 
 Con modelos de coche genéricos (todavía no calibrados con un coche concreto):
 
-- **Lo que más ahorra es bajar un poco la velocidad media.** Aceptar llegar un 2 % más tarde (unos 6 minutos en Madrid–A Coruña) ahorra alrededor de un 3–5 % de combustible; un 5 % más tarde, en torno a un 7–9 %.
-- **Las subidas son donde más compensa aflojar.** Cuando el motor trabaja muy cargado (reduce marcha, sube de vueltas) cada kilómetro por hora extra sale caro. En subidas del 5–6 % la velocidad recomendada baja 11–15 km/h respecto al llano.
+- **Con coches genéricos, lo que más ahorra es bajar un poco la velocidad media**: aceptar llegar un 2 % más tarde ahorra un 3–8 % según la carretera.
+- **Con los datos reales del primer coche (un Kia híbrido) el ahorro es mucho menor**: su consumo cambia poco entre 110 y 125 km/h, y en la A-6 un 5 % más de tiempo solo ahorra en torno a un 2 %. Hace falta más de una pasada para confirmarlo.
+- **En las subidas fuertes la cuestión es si el motor pierde rendimiento cuando va muy cargado.** Si es así, compensa aflojar 10–15 km/h; los datos del Kia aún no llegan a esas cargas.
 - **El sentido de la marcha importa tanto como la carretera.** Por ejemplo, la A-67 cuesta 5,5 L/100 km bajando hacia Santander y 6,6 subiendo hacia la meseta.
 - **Cada hora extra al volante "te paga" entre 15 y 30 € de combustible**, según el coche. Si tu hora vale menos que eso, compensa ir algo más despacio.
 
