@@ -1,5 +1,14 @@
 # Registro de progreso
 
+## 2026-12-17 — Investigación: eco-driving y velocidad óptima
+
+- Revisados papers de control look-ahead (Linköping/Scania, FHWA, Argonne), HEV con previsión de pendiente, eco-coasting y MPC ecológico.
+- Revisados sistemas comerciales (Audi PEA, Kia NSCC, Google eco-routing) y apps de consigna de velocidad.
+- Documentados modelo longitudinal, parámetros de referencia, pendiente neutra y formulación DP en distancia.
+- Calculadas tablas de velocidad económica y “€ por hora ganada” con valores de tiempo HEATCO.
+- Inventariado software abierto (RouteE-Powertrain, MOVESTAR, FASTSim) y datos españoles (precios de carburantes, MDT05).
+- Sin telemetría real; todos los valores de vehículo son supuestos declarados.
+
 ## 2026-09-14 — Módulo 2: reconstrucción temporal
 
 - Implementada alineación causal: cada valor conserva instante original y antigüedad.
