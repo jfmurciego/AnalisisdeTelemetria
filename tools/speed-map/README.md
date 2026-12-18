@@ -13,23 +13,6 @@ Un mapa que te dice **a qué velocidad poner el control de crucero en cada tramo
 4. **Pulsa en el mapa** sobre la carretera para ver la ficha de ese punto: PK, pueblo, cota, pendiente, límite y consigna. Desde ahí puedes empezar o terminar el recorrido.
 5. **Pulsa "Navegar"** y el mapa te va avisando, también por voz, antes de cada cambio de velocidad.
 
-## En el coche: la app con GPS
-
-Abre `conducir.html` (o el enlace "📱 Modo conducción" del planificador) en el móvil y pulsa **Empezar con GPS**.
-
-- **Te sitúa sola** en la autovía y el sentido. Al arrancar necesita que te muevas unos metros para saber por qué calzada vas.
-- **La cifra grande** es la velocidad a marcar en el control de crucero ahora mismo. Debajo ves cuánto se aparta de tu referencia.
-- **Abajo** tienes el siguiente cambio: a qué distancia, a qué velocidad, por qué (subida, bajada…), su PK y el pueblo más cercano.
-- **Por voz** te avisa unos 20 segundos antes de cada cambio de 2 km/h o más, y otra vez al llegar.
-- **La pantalla no se apaga** mientras la app está abierta.
-- **Sin conexión**: en ⚙ → *Sin conexión* puedes descargar las vías que vayas a usar (o todas, unos 4,5 MB). Las que abras con conexión también se guardan.
-- **Instalar**: en Android, menú del navegador → *Instalar aplicación*; en iPhone, Compartir → *Añadir a pantalla de inicio*.
-- **Simulación**: en ⚙ puedes recorrer cualquier vía sin moverte, para probarla.
-
-Los ajustes (coche, velocidad de referencia, prioridad y margen) son los mismos que en el planificador. El plan se calcula para los 150 km siguientes y se rehace solo. Configura todo antes de arrancar: la app no se debe tocar conduciendo.
-
-El GPS y el modo sin conexión necesitan la versión web (https, por ejemplo GitHub Pages). En la vista previa del artefacto el GPS está bloqueado y solo funciona la simulación.
-
 El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se puede quitar, cuando la consigna lo supera. La responsabilidad de la velocidad es siempre del conductor, y los avisos no sustituyen a las señales ni al tráfico.
 
 ## Qué hace por dentro, sin tecnicismos

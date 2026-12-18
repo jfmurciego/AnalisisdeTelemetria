@@ -1,9 +1,8 @@
 # Publicar el mapa de consignas en GitHub Pages
 
-El mapa (`tools/speed-map/`) es una página estática. Tiene estas piezas:
+El mapa (`tools/speed-map/`) es una página estática. Tiene tres piezas:
 
-- `index.html`, el planificador;
-- `conducir.html`, `sw.js`, `manifest.webmanifest` e iconos: la app de conducción con GPS, instalable y con modo sin conexión;
+- `index.html`;
 - `engine.js`, generado desde `lib/` con `scripts/build-speed-map-engine.ts`;
 - `data/`, las capas de las 27 vías, el mapa base y las provincias.
 
@@ -24,7 +23,7 @@ Los datos derivados no se versionan. Viajan en un paquete aparte (`speed-map-dat
       - descarga los datos;
       - monta el sitio con `scripts/speed-map/package-site.sh`;
       - lo despliega.
-4. La dirección será `https://jfmurciego.github.io/AnalisisdeTelemetria/`. La app de conducción estará en `https://jfmurciego.github.io/AnalisisdeTelemetria/conducir.html`. Allí puede usar el GPS del móvil, instalarse y guardar vías para usarlas sin conexión, porque es una página https normal.
+4. La dirección será `https://jfmurciego.github.io/AnalisisdeTelemetria/`. Allí el modo navegador puede usar el GPS del móvil, porque es una página https normal.
 
 ## Probar en local
 
