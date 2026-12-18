@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de velocidad óptima</title>
+<meta name="claude:search" content="Mapa interactivo de las autovías radiales A-1 a A-6 con la consigna de velocidad recomendada por tramo de 200 m, coloreada como un navegador de tráfico. Se elige sentido, tipo de coche y prioridad (consumo, coste o tiempo) y se ven los avisos de consigna. Incluye la curva de punto óptimo (sweet spot) consumo, tiempo y precio de cada radial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1715);--ink:light-dark(#14201d,#e8f0ec);--mute:light-dark(#5a6a65,#9db0aa);--line:light-dark(#dfe6e2,#24332f);--hero:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--land:light-dark(#f1f4ef,#16241f);--card:light-dark(#f7f9f6,#12201c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--hero);color:#fff;padding:26px 0 20px}
+header h1{font-size:clamp(26px,3.2vw,38px);max-width:26ch}
+.hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:end}@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+header p{color:var(--lime);margin:10px 0 0;max-width:70ch}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-top:1px solid #ffffff33}
+.figs div{padding:12px 14px 0 0}.figs b{display:block;font:700 28px/1.1 "Inter Tight",sans-serif;color:#fff}.figs span{font-size:13px;color:var(--lime)}
+.controls{background:var(--hero);padding:0 0 18px}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end}
+.ctl label{display:block;font-size:13px;color:var(--lime);margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,select,input{font:500 15px Inter,sans-serif;min-height:44px;border-radius:8px;border:1px solid #ffffff44;background:#ffffff14;color:#fff;padding:0 14px;cursor:pointer}
+select option{color:#14201d}
+.seg button[aria-pressed=true]{background:var(--lime);color:var(--hero);border-color:var(--lime)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;border-bottom:1px solid var(--line)}
+#map{height:min(72vh,680px);min-height:420px;background:light-dark(#dfeaf0,#0a1a24)}
+aside{padding:18px;border-left:1px solid var(--line);max-height:min(72vh,680px);overflow:auto}
+aside h2{font-size:22px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:10px 0 14px}
+.legend i{display:inline-block;width:22px;height:6px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.tot div{background:var(--card);border-radius:8px;padding:10px}.tot b{display:block;font:700 20px "Inter Tight",sans-serif}.tot span{font-size:13px;color:var(--mute)}
+.cues{list-style:none;padding:0;margin:8px 0 0;font-size:14px}
+.cues li{border-top:1px solid var(--line);padding:8px 0;cursor:pointer}.cues li:hover{background:var(--card)}
+.cues b{display:inline-block;min-width:44px;text-align:center;border-radius:6px;color:#fff;margin-right:8px;font-size:13px;padding:1px 4px}
+.muted{color:var(--mute);font-size:13px}
+section{padding:34px 0;border-bottom:1px solid var(--line)}
+section h2{font-size:clamp(24px,3vw,34px);max-width:30ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:28px;margin-top:18px}
+svg{display:block;width:100%;height:300px;overflow:visible}
+svg text{fill:var(--mute);font:12px Inter,sans-serif}
+.rows{margin-top:16px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) 170px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.bar{height:14px;background:var(--land);border-radius:7px;position:relative}
+.bar i{position:absolute;top:-3px;width:4px;height:20px;border-radius:2px;background:var(--coral)}
+.bar s{position:absolute;inset:0 auto 0 0;background:#3a78d8;border-radius:7px;opacity:.35;text-decoration:none}
+.sl{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:14px}
+.sl input[type=range]{width:260px;accent-color:var(--hero);padding:0;background:none;border:0}
+.sl input[type=number]{width:110px;color:var(--ink);background:var(--bg);border-color:var(--line)}
+.sl label{font-size:14px}
+#loading{position:absolute;z-index:999;inset:auto 0 0 0;background:var(--hero);color:var(--lime);padding:6px 12px;font-size:13px}
+.leaflet-container{font:14px Inter,sans-serif;background:light-dark(#dfeaf0,#0a1a24)}
+.leaflet-popup-content{margin:10px 12px;line-height:1.45}
+footer{padding:22px 0 40px;font-size:13px;color:var(--mute)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;max-height:none}.row{grid-template-columns:90px minmax(0,1fr);}.row .v{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap hero"><div>
+<h1 id="headline">Velocidad óptima por tramo en las radiales A-1 a A-6</h1>
+<p>Consigna de crucero recomendada cada 200 m en las seis radiales, calculada con el optimizador por programación dinámica sobre el perfil real de pendientes y límites. Orientativa: nunca sustituye a la señalización ni al tráfico.</p></div>
+<div class="figs" id="figs"></div>
+</div></header>
+<div class="controls"><div class="wrap ctl">
+<div><label>Sentido</label><div class="seg" id="dir"></div></div>
+<div><label for="veh">Coche</label><select id="veh"></select></div>
+<div><label>Prioridad</label><div class="seg" id="prio"></div></div>
+<div id="votBox"><label for="vot">Tu hora vale</label><select id="vot"></select></div>
+</div></div>
+<div class="main">
+<div style="position:relative"><div id="map" role="application" aria-label="Mapa de consignas por tramo"></div><div id="loading">Cargando datos…</div></div>
+<aside>
+<h2 id="rTitle">Toca una radial</h2>
+<div class="legend" id="legend"></div>
+<div class="seg" id="pick" style="margin-bottom:10px"></div>
+<div id="rBody" class="muted">Elige una radial o pulsa sobre una autovía del mapa para ver su resumen y los avisos de consigna. Pulsa un tramo para ver su pendiente, límite y velocidad óptima.</div>
+</aside>
+</div>
+<section><div class="wrap">
+<h2 id="ssTitle">Sweet spot consumo–tiempo–precio</h2>
+<p class="muted" id="ssSub"></p>
+<div class="sl">
+<label for="ssRoad">Radial</label><select id="ssRoad" style="color:var(--ink);background:var(--bg);border-color:var(--line)"></select>
+<label for="ssVot">Valor de tu hora: <b id="ssVotV"></b></label><input type="range" id="ssVot" min="0" max="60" step="1" value="15">
+<label for="ssPrice">Precio <span id="ssUnit"></span></label><input type="number" id="ssPrice" step="0.01" min="0.05" max="5">
+</div>
+<div class="two">
+<div><h3>Coste del viaje según consigna fija</h3><p class="muted">Combustible + tiempo valorado. El punto marca el mínimo.</p><svg id="cCost"></svg></div>
+<div><h3>Consumo frente a tiempo</h3><p class="muted">Línea: consigna fija 80–120. Puntos: plan optimizado por tramos para cada valor de la hora; quedan por debajo, es decir, menos energía para el mismo tiempo.</p><svg id="cPareto"></svg></div>
+</div>
+<h3 style="margin-top:28px">Sweet spot de cada radial con estos valores</h3>
+<div class="rows" id="ssRows"></div>
+</div></section>
+<footer><div class="wrap">
+Modelo físico de carga en carretera con perfiles de vehículo genéricos (supuestos, sin calibrar). Banda de consigna 105–120 km/h, capada por el límite de cada tramo; aceleración ≤ 0,4 m/s². Precios de referencia: gasolina 1,55 €/L, diésel 1,48 €/L, electricidad 0,45 €/kWh; los planes por tramo se calcularon con ellos. Geometría © OpenStreetMap contributors (ODbL); altimetría IGN MDT25 (CC BY 4.0); provincias de click_that_hood. Optimizador v0.1.0, mapa v0.1.0.
+</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const ROADS=['a1','a2','a3','a4','a5','a6'];
+const DIRS=[['increasing','Saliendo de Madrid'],['decreasing','Hacia Madrid']];
+const PRIOS=[['consumo','Consumo'],['coste','Coste €'],['tiempo','Tiempo']];
+const VOTS=[10,15,20,30];
+const BINS=[[120,'#0b3d91','120'],[114,'#3a78d8','114–119'],[108,'#7fb2f0','108–113'],[100,'#e6a23c','100–107'],[0,'#ff6f59','< 100 (límite)']];
+const color=v=>v==null?'#999':BINS.find(b=>v>=b[0])[1];
+const S={dir:'increasing',veh:'generic-compact-hev',prio:'coste',vot:15,road:null,ssRoad:'a6',ssVot:15,price:null};
+const cache={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=1)=>Number(n).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const hm=s=>{const m=Math.round(s/60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'};
+const rld=r=>r.flatMap(([v,c])=>Array(c).fill(v));
+
+$('dir').innerHTML=DIRS.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('');
+$('prio').innerHTML=PRIOS.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('');
+$('vot').innerHTML=VOTS.map(v=>`<option value="${v}">${v} €/h</option>`).join('');
+$('legend').innerHTML=BINS.map(b=>`<span><i style="background:${b[1]}"></i>${b[2]}</span>`).join('');
+$('pick').innerHTML=ROADS.map(r=>`<button data-k="${r}" style="color:var(--ink);border-color:var(--line);background:var(--card)">${r.toUpperCase().replace('A','A-')}</button>`).join('');
+$('pick').onclick=e=>{const b=e.target.closest('button');if(b)select(b.dataset.k,true)};
+const press=()=>{for(const b of $('pick').children){const on=b.dataset.k===S.road;b.style.background=on?'var(--hero)':'var(--card)';b.style.color=on?'#fff':'var(--ink)'}for(const g of ['dir','prio'])for(const b of $(g).children)b.setAttribute('aria-pressed',b.dataset.k===(g==='dir'?S.dir:S.prio));$('votBox').style.display=S.prio==='coste'?'':'none'};
+
+const map=L.map('map',{preferCanvas:true,zoomSnap:.25,attributionControl:true}).fitBounds([[36.2,-9.3],[43.8,3.3]]);
+map.attributionControl.setPrefix(false).addAttribution('© OpenStreetMap contributors · IGN');
+const renderer=L.canvas({tolerance:6});
+map.createPane('basePane').style.zIndex=350;
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const base=L.layerGroup().addTo(map),roads=L.layerGroup().addTo(map),cueLayer=L.layerGroup().addTo(map);
+fetch('data/provincias.json').then(r=>r.json()).then(g=>{
+  L.geoJSON(g,{pane:'basePane',renderer:L.canvas({pane:'basePane'}),style:{color:dark()?'#2c3f39':'#b9c7c0',weight:.8,fillColor:dark()?'#16241f':'#f4f6f1',fillOpacity:1},interactive:false}).addTo(base);
+}).catch(()=>{});
+const CITIES=[['Madrid',40.42,-3.70],['Burgos',42.34,-3.70],['Zaragoza',41.65,-0.88],['Barcelona',41.39,2.17],['Valencia',39.47,-0.38],['Córdoba',37.88,-4.78],['Sevilla',37.39,-5.98],['Cádiz',36.53,-6.29],['Badajoz',38.88,-6.97],['A Coruña',43.36,-8.41],['Lleida',41.62,0.62],['Albacete',38.99,-1.86],['Jaén',37.77,-3.79],['Mérida',38.92,-6.34],['León',42.60,-5.57],['Lugo',43.01,-7.56],['Valladolid',41.65,-4.72],['Guadalajara',40.63,-3.17]];
+for(const [n,la,lo] of CITIES)L.circleMarker([la,lo],{radius:3,color:'#14201d',weight:1,fillColor:'#fff',fillOpacity:1,interactive:false,renderer}).bindTooltip(n,{permanent:true,direction:'right',className:'city',offset:[4,0]}).addTo(base);
+const st=document.createElement('style');st.textContent='.city{background:none;border:0;box-shadow:none;font:600 12px Inter,sans-serif;color:light-dark(#14201d,#e8f0ec);padding:0}.city:before{display:none}';document.head.append(st);
+
+async function load(id){
+  if(cache[id])return cache[id];
+  const r=await fetch('data/'+id+'.json');const d=await r.json();
+  d._limit=rld(d.limit);
+  for(const v of d.vehicles)for(const p of v.plans)p._s=rld(p.speeds);
+  return cache[id]=d;
+}
+async function loadDir(dir){
+  const ids=ROADS.map(r=>r+'-'+dir);let done=0;
+  $('loading').style.display='';$('loading').textContent='Cargando radiales 0/6…';
+  await Promise.all(ids.map(id=>load(id).then(()=>{done++;$('loading').textContent=`Cargando radiales ${done}/6…`})));
+  $('loading').style.display='none';
+  return ids.map(id=>cache[id]);
+}
+const votFor=()=>S.prio==='consumo'?0:S.prio==='tiempo'?60:S.vot;
+const vehOf=d=>d.vehicles.find(v=>v.vehicleId===S.veh);
+const planOf=d=>vehOf(d).plans.find(p=>p.valueOfTimeEurPerH===votFor());
+const unitOf=v=>v.energyUnit;
+
+function segInfo(d,i){
+  const v=vehOf(d),p=planOf(d),sp=p._s[i],lim=d._limit[i];
+  return `<b>${esc(d.label)}</b><br>PK ${d.pk[i]==null?'sin dato':fmt(d.pk[i])} · pendiente ${fmt(d.grade[i])} %<br>Límite: ${lim==null?'sin dato':lim+' km/h'}<br><b style="font-size:18px;color:${color(sp)}">Consigna óptima: ${sp} km/h</b><br><span class="muted">${esc(v.vehicleLabel)} · prioridad ${PRIOS.find(x=>x[0]===S.prio)[1].toLowerCase()}${S.prio==='coste'?' ('+S.vot+' €/h)':''}</span>`;
+}
+function drawRoads(list){
+  roads.clearLayers();
+  for(const d of list){
+    const s=planOf(d)._s,n=s.length;let a=0;
+    const casing=L.polyline(d.lat.map((la,i)=>[la,d.lon[i]]),{color:'#14201d',weight:d.routeId===S.road?10:7,opacity:.55,renderer,interactive:false});roads.addLayer(casing);
+    for(let i=1;i<=n;i++){
+      if(i<n&&s[i]===s[a])continue;
+      const pts=[];for(let k=a;k<=i;k++)pts.push([d.lat[k],d.lon[k]]);
+      const line=L.polyline(pts,{color:color(s[a]),weight:d.routeId===S.road?6:4,renderer,lineCap:'butt'});
+      line.on('click',e=>{const idx=nearest(d,e.latlng,a,i);select(d.routeId,false);L.popup().setLatLng([d.lat[idx],d.lon[idx]]).setContent(segInfo(d,idx)).openOn(map)});
+      roads.addLayer(line);a=i;
+    }
+  }
+}
+function nearest(d,ll,a,b){let best=a,bd=1e9;for(let k=a;k<b;k++){const x=(d.lat[k]-ll.lat)**2+((d.lon[k]-ll.lng)*.77)**2;if(x<bd){bd=x;best=k}}return best}
+function at(d,m){const i=Math.min(d.lat.length-1,Math.max(0,Math.floor(m/d.segmentLengthM)));return [d.lat[i],d.lon[i]]}
+
+function summary(d){
+  const v=vehOf(d),p=planOf(d),b=v.baseline,u=unitOf(v);
+  const save=100*(b.energy-p.energy)/b.energy,dt=(p.timeS-b.timeS)/60;
+  const vot=votFor(),cost=x=>v.price*x.energy+vot*x.timeS/3600;
+  return {save,dt,euros:v.price*(b.energy-p.energy),u,v,p,b,cost:cost(b)-cost(p)};
+}
+function renderAside(){
+  cueLayer.clearLayers();
+  if(!S.road){$('rTitle').textContent='Toca una radial';return}
+  const d=cache[S.road+'-'+S.dir];if(!d)return;
+  const {save,dt,euros,u,v,p,b}=summary(d);
+  $('rTitle').textContent=d.label+(S.dir==='increasing'?' · saliendo de Madrid':' · hacia Madrid');
+  const cues=p.cues;$('rBody').className='';
+  $('rBody').innerHTML=`<div class="tot">
+<div><b>${fmt(p.energy,1)} ${u}</b><span>con el plan (${fmt(b.energy,1)} ${u} a 120 fijo)</span></div>
+<div><b>${save>=0?'−':'+'}${fmt(Math.abs(save))} %</b><span>energía, ${fmt(Math.abs(euros),2)} € ${save>=0?'menos':'más'}</span></div>
+<div><b>${hm(p.timeS)}</b><span>${dt>=0?'+':'−'}${fmt(Math.abs(dt),0)} min frente a 120 fijo</span></div>
+<div><b>${cues.length}</b><span>avisos de consigna</span></div></div>
+<p class="muted">${esc(v.vehicleLabel)}. Toca un aviso para verlo en el mapa.</p>
+<ul class="cues">${cues.map((c,i)=>`<li data-i="${i}"><b style="background:${color(c[1])}">${c[1]}</b>km ${fmt(c[0]/1000)} · ${esc(c[2])}</li>`).join('')}</ul>`;
+  for(const c of cues)L.circleMarker(at(d,c[0]),{radius:5,color:'#fff',weight:2,fillColor:color(c[1]),fillOpacity:1,renderer}).bindPopup(`<b>km ${fmt(c[0]/1000)}</b><br>${esc(c[2])}`).addTo(cueLayer);
+  $('rBody').querySelector('.cues').onclick=e=>{const li=e.target.closest('li');if(!li)return;const c=cues[+li.dataset.i];const ll=at(d,c[0]);map.setView(ll,Math.max(map.getZoom(),11));L.popup().setLatLng(ll).setContent(`<b>km ${fmt(c[0]/1000)}</b><br>${esc(c[2])}`).openOn(map)};
+}
+function renderFigs(list){
+  const s=list.map(summary);
+  const km=list.reduce((a,d)=>a+d.grade.length*d.segmentLengthM/1000,0);
+  const save=s.reduce((a,x)=>a+x.b.energy-x.p.energy,0)/s.reduce((a,x)=>a+x.b.energy,0)*100;
+  const dt=s.reduce((a,x)=>a+x.p.timeS-x.b.timeS,0)/60;
+  const eur=s.reduce((a,x)=>a+x.euros,0);
+  const u=s[0].u,vl=s[0].v.vehicleLabel.toLowerCase().replace(' genérico','').replace(' (sin calibrar)','');
+  $('headline').textContent=save>0.05?`Un ${vl} gasta un ${fmt(save)} % menos en las seis radiales siguiendo la consigna por tramo${dt>0.5?`, a cambio de ${fmt(dt,0)} min en total`:''}`:`Con prioridad tiempo, la consigna es el límite casi siempre: ${fmt(Math.abs(dt),0)} min ${dt<0?'menos':'más'} que a 120 fijo`;
+  $('figs').innerHTML=[[fmt(km,0)+' km','de autovía, 6 radiales'],[(save>=0?'−':'+')+fmt(Math.abs(save))+' %','energía frente a 120 fijo'],[fmt(eur,2)+' €','ahorro sumando las 6'],[(dt>=0?'+':'−')+fmt(Math.abs(dt),0)+' min','tiempo total, las 6']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('');
+}
+async function refresh(){
+  press();
+  const list=await loadDir(S.dir);
+  drawRoads(list);renderAside();renderFigs(list);
+}
+function select(road,fit){S.road=road;refresh();if(fit){const d=cache[road+'-'+S.dir];map.fitBounds(L.latLngBounds(d.lat.map((la,i)=>[la,d.lon[i]])),{padding:[20,20]})}}
+
+$('dir').onclick=e=>{const b=e.target.closest('button');if(b){S.dir=b.dataset.k;refresh();renderSS()}};
+$('prio').onclick=e=>{const b=e.target.closest('button');if(b){S.prio=b.dataset.k;refresh()}};
+$('vot').onchange=e=>{S.vot=+e.target.value;refresh()};
+$('veh').onchange=e=>{S.veh=e.target.value;S.price=null;refresh();renderSS()};
+
+/* Sweet spot */
+function axes(svg,W,H,m,xs,ys,xl,yl,xf,yf){
+  let g='';
+  for(const t of ys.ticks){const y=ys(t);g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${m.l-6}" y="${y+4}" text-anchor="end">${yf(t)}</text>`}
+  for(const t of xs.ticks){const x=xs(t);g+=`<text x="${x}" y="${H-m.b+18}" text-anchor="middle">${xf(t)}</text>`}
+  g+=`<text x="${W-m.r}" y="${H-m.b-6}" text-anchor="end">${xl}</text><text x="${m.l}" y="12">${yl}</text>`;
+  return g;
+}
+function scale(min,max,a,b,n=5){const f=v=>a+(v-min)/(max-min||1)*(b-a);const step=nice((max-min)/n);f.ticks=[];for(let t=Math.ceil(min/step)*step;t<=max+1e-9;t+=step)f.ticks.push(+t.toFixed(6));return f}
+function nice(x){const p=10**Math.floor(Math.log10(x));const r=x/p;return (r<1.5?1:r<3?2:r<7?5:10)*p}
+const path=(pts)=>pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join('');
+
+function renderSS(){
+  const d=cache[S.ssRoad+'-'+S.dir];if(!d)return;
+  const v=vehOf(d),u=unitOf(v);
+  if(S.price==null){S.price=v.price;$('ssPrice').value=v.price}
+  const price=S.price,vot=S.ssVot;
+  $('ssVotV').textContent=vot+' €/h';$('ssUnit').textContent='(€/'+u+')';
+  const cost=x=>price*x.energy+vot*x.timeS/3600;
+  const sw=v.sweep,best=sw.reduce((a,x)=>cost(x)<cost(a)?x:a);
+  $('ssTitle').textContent=`${d.label}: el sweet spot de un ${v.vehicleLabel.toLowerCase().replace(' genérico','').replace(' (sin calibrar)','')} está en ${best.key} km/h`;
+  $('ssSub').textContent=`Con ${price.toLocaleString('es-ES')} €/${u} y tu hora a ${vot} €/h, ${S.dir==='increasing'?'saliendo de':'hacia'} Madrid. Por encima de esa consigna pagas más en combustible de lo que vale el tiempo que ganas; por debajo, al revés.`;
+  // Coste
+  const svg=$('cCost'),W=svg.clientWidth||600,H=300,m={l:52,r:14,t:22,b:30};
+  const rows=sw.map(x=>({k:x.key,f:price*x.energy,t:vot*x.timeS/3600}));
+  const ymax=Math.max(...rows.map(r=>r.f+r.t));
+  const xs=scale(80,120,m.l,W-m.r,4),ys=scale(0,ymax*1.05,H-m.b,m.t,4);
+  const ln=(f,c,w=2)=>`<path d="${path(rows.map(r=>[xs(r.k),ys(f(r))]))}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+  const last=rows[rows.length-1];
+  svg.innerHTML=axes(svg,W,H,m,xs,ys,'consigna fija, km/h','€ del viaje',t=>t,t=>fmt(t,0))+ln(r=>r.f,'#e6a23c')+ln(r=>r.t,'#3a78d8')+ln(r=>r.f+r.t,'var(--ink)',3)+
+   `<text x="${xs(last.k)-4}" y="${ys(last.f)-6}" text-anchor="end" style="fill:#c07f14">combustible</text><text x="${xs(80)+4}" y="${ys(rows[0].t)-6}" style="fill:#3a78d8">tiempo</text><text x="${xs(last.k)-4}" y="${ys(last.f+last.t)-8}" text-anchor="end" style="fill:var(--ink);font-weight:600">total</text>`+
+   `<circle cx="${xs(best.key)}" cy="${ys(cost(best))}" r="7" fill="var(--coral)" stroke="var(--bg)" stroke-width="2"/><text x="${xs(best.key)}" y="${ys(cost(best))+24}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${best.key} km/h · ${fmt(cost(best),2)} €</text>`;
+  // Pareto
+  const s2=$('cPareto'),W2=s2.clientWidth||600;
+  const pts=[...sw.map(x=>[x.timeS/60,x.energy]),...v.plans.map(p=>[p.timeS/60,p.energy])];
+  const x2=scale(Math.min(...pts.map(p=>p[0])),Math.max(...pts.map(p=>p[0])),m.l,W2-m.r,4),y2=scale(Math.min(...pts.map(p=>p[1]))*.98,Math.max(...pts.map(p=>p[1]))*1.02,H-m.b,m.t,4);
+  const optBest=v.plans.reduce((a,p)=>cost(p)<cost(a)?p:a);
+  s2.innerHTML=axes(s2,W2,H,m,x2,y2,'minutos de viaje',u+' netos',t=>fmt(t,0),t=>fmt(t,1))+
+   `<path d="${path(sw.map(x=>[x2(x.timeS/60),y2(x.energy)]))}" fill="none" stroke="var(--mute)" stroke-width="2"/>`+
+   sw.filter(x=>x.key%10===0).map(x=>`<text x="${x2(x.timeS/60)+6}" y="${y2(x.energy)-6}">${x.key}</text>`).join('')+
+   `<circle cx="${x2(best.timeS/60)}" cy="${y2(best.energy)}" r="6" fill="none" stroke="var(--coral)" stroke-width="2"/>`+
+   v.plans.map(p=>`<circle cx="${x2(p.timeS/60)}" cy="${y2(p.energy)}" r="${p===optBest?7:5}" fill="${p===optBest?'var(--coral)':'#3a78d8'}" stroke="var(--bg)" stroke-width="2"><title>Plan optimizado, hora a ${p.valueOfTimeEurPerH} €/h: ${fmt(p.energy,2)} ${u}, ${hm(p.timeS)}</title></circle>`).join('')+
+   `<text x="${x2(optBest.timeS/60)+10}" y="${y2(optBest.energy)+16}" style="fill:var(--ink);font-weight:600">plan óptimo: ${fmt(cost(optBest),2)} €</text>`;
+  // Filas por radial
+  $('ssRows').innerHTML=ROADS.map(r=>{const dd=cache[r+'-'+S.dir];if(!dd)return'';const vv=vehOf(dd),bb=vv.sweep.reduce((a,x)=>cost(x)<cost(a)?x:a),pp=vv.plans.reduce((a,p)=>cost(p)<cost(a)?p:a),b120=vv.baseline;
+    const gain=cost(b120)-cost(pp);
+    return `<div class="row"><b>${esc(dd.label.split(' ')[0])}</b><div class="bar" title="Banda 80–120 km/h"><s style="width:${(bb.key-80)/40*100}%"></s><i style="left:calc(${(bb.key-80)/40*100}% - 2px)"></i></div><div class="v"><b>${bb.key} km/h</b> fijo · plan por tramos ahorra ${fmt(gain,2)} € frente a 120</div></div>`}).join('');
+}
+$('ssRoad').innerHTML=ROADS.map(r=>`<option value="${r}">${r.toUpperCase().replace('A','A-')}</option>`).join('');
+$('ssRoad').value=S.ssRoad;
+$('ssRoad').onchange=e=>{S.ssRoad=e.target.value;renderSS()};
+$('ssVot').oninput=e=>{S.ssVot=+e.target.value;renderSS()};
+$('ssPrice').oninput=e=>{const p=parseFloat(e.target.value);if(p>0){S.price=p;renderSS()}};
+new ResizeObserver(()=>renderSS()).observe($('cCost'));
+
+(async()=>{
+  const list=await loadDir(S.dir);
+  $('veh').innerHTML=list[0].vehicles.map(v=>`<option value="${esc(v.vehicleId)}">${esc(v.vehicleLabel)}</option>`).join('');
+  $('veh').value=S.veh;$('vot').value=S.vot;
+  await refresh();renderSS();
+})();
+}
+</script>
+</body>
+</html>
