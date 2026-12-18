@@ -5,7 +5,7 @@
  *
  *   node --experimental-strip-types scripts/build-road-catalog.ts \
  *     --osm data/exports/overture/es-motorways.overpass.json --dem-root data/exports/dem \
- *     --out data/exports/roads [--only a6] [--fallback-dem-root data/exports/dem-glo30]
+ *     --out data/exports/roads [--catalog radial|main|all] [--only a6] [--fallback-dem-root data/exports/dem-glo30]
  *
  * El sentido decreciente arranca cerca del final del creciente y hereda su longitud como PK
  * inicial, para que ambos compartan escala kilométrica (provisional si no hay hitos).
@@ -21,6 +21,7 @@ import {
   parseAsciiGrid,
   parseCoverageJson,
   profileToCsv,
+  SPANISH_MAIN_MOTORWAYS,
   SPANISH_RADIAL_MOTORWAYS,
   toOptimizerSegments,
   type ElevationSource,
@@ -38,6 +39,7 @@ const { values } = parseArgs({
     "fallback-dem-label": { type: "string", default: "Copernicus DEM GLO-30 (ESA/AWS), DSM 1\"" },
     out: { type: "string", default: "data/exports/roads" },
     only: { type: "string", multiple: true },
+    catalog: { type: "string", default: "radial" },
     step: { type: "string", default: "25" },
   },
 });
@@ -92,15 +94,26 @@ function summary(profile: RoadProfile) {
 const osm = JSON.parse(await readFile(values.osm, "utf8")) as OverpassResponse;
 await mkdir(values.out as string, { recursive: true });
 const report: Record<string, unknown> = {};
-for (const road of SPANISH_RADIAL_MOTORWAYS) {
+const catalog =
+  values.catalog === "main" ? SPANISH_MAIN_MOTORWAYS : values.catalog === "all" ? [...SPANISH_RADIAL_MOTORWAYS, ...SPANISH_MAIN_MOTORWAYS] : SPANISH_RADIAL_MOTORWAYS;
+const summaryPath = join(values.out as string, "catalog-summary.json");
+const previous = await readFile(summaryPath, "utf8").then((text) => JSON.parse(text).roads as Record<string, unknown>, () => ({}));
+Object.assign(report, previous);
+for (const road of catalog) {
   if (values.only && !values.only.includes(road.id)) continue;
   const primary = await loadDem(join(values["dem-root"] as string, road.id));
   // Respaldo explícito: solo se consulta donde el MDT principal no tiene dato (costuras, conectores).
   const elevation = values["fallback-dem-root"]
     ? mosaicSource([primary, await loadDem(join(values["fallback-dem-root"], road.id), values["fallback-dem-label"] as string)], `${primary.id} + respaldo`)
     : primary;
-  const base = { refs: road.refs, stepM: Number(values.step) };
-  const increasing = buildRoadProfile({ osm, elevation, params: { ...base, direction: "increasing", startNear: road.origin, fallbackStartPkKm: road.originPkKm ?? 0 } });
+  const base = { refs: road.refs, stepM: Number(values.step), ...(road.maxConnectorM ? { maxConnectorM: road.maxConnectorM } : {}) };
+  let increasing: RoadProfile;
+  try {
+    increasing = buildRoadProfile({ osm, elevation, params: { ...base, direction: "increasing", startNear: road.origin, fallbackStartPkKm: road.originPkKm ?? 0 } });
+  } catch (error) {
+    console.error(`${road.label}: omitida (${error instanceof Error ? error.message : error})`);
+    continue;
+  }
   const end = increasing.samples[increasing.samples.length - 1];
   const decreasing = buildRoadProfile({
     osm,
@@ -121,4 +134,4 @@ for (const road of SPANISH_RADIAL_MOTORWAYS) {
   const s = report[road.id] as { increasing: ReturnType<typeof summary>; decreasing: ReturnType<typeof summary> };
   console.error(`${road.label}: ${s.increasing.lengthKm} km / ${s.decreasing.lengthKm} km, cota ${s.increasing.minElevationM}–${s.increasing.maxElevationM} m`);
 }
-await writeFile(join(values.out as string, "catalog-summary.json"), `${JSON.stringify({ generatedAt: new Date().toISOString(), roads: report }, null, 2)}\n`);
+await writeFile(summaryPath, `${JSON.stringify({ generatedAt: new Date().toISOString(), roads: report }, null, 2)}\n`);

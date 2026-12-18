@@ -123,6 +123,12 @@ muestras sin dato del IGN (conectores fuera del corredor descargado).
 | A-5 Madrid–Badajoz | 375,3 km | 401,7 km | 673 m | creciente empieza en Navalcarnero |
 | A-6 Madrid–A Coruña | 588,8 km | 589,3 km | 1 307 m | Manzanal ≈1 230 m, Piedrafita ≈1 100 m |
 
+Con `--catalog main` se añaden 21 vías no radiales (`SPANISH_MAIN_MOTORWAYS`): A-7, AP-7, A-8, A-23,
+A-31, A-52, A-62, A-66, A-92, A-30, A-43, A-44, A-45, A-49, A-50, A-67, AP-68, AP-9, A-22, A-11 y A-40.
+Sin `origin`, el sentido `increasing` es el de la calzada continua más larga. Los desniveles de ambos
+sentidos son simétricos (subida de uno ≈ bajada del otro, con diferencias < 3 % en casi todas). La A-8 en
+sentido B queda en 256 km por fragmentación de OSM en Asturias y Lugo.
+
 Los perfiles generados están fuera de Git (carpeta compartida del proyecto `perfiles-carreteras/`).
 La A-2 se interrumpe en Zaragoza en OSM; la A-5 creciente pierde los primeros ~26 km urbanos
 (Madrid–Navalcarnero) porque los tramos con `ref` no conectan en ≤ 5 km.
