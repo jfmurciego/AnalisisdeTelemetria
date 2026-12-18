@@ -138,9 +138,13 @@ export const KIA_HEV_PRELIMINARY_ENVELOPE: VehiclePhysicsParams = {
 };
 
 /**
- * Mejor ajuste de la pasada real con término de velocidad (régimen):
- *   caudal ≈ 0,42 + 0,215·P_rueda[kW] + 0,026·v[km/h] L/h, con motor encendido.
- * Reproduce la curva llana medida (≈ 5,5 L/100 km a 97 km/h, ≈ 6,1 a 120). η y P
+ * Mejor ajuste de la pasada real con término de velocidad (régimen), versión 2:
+ * pasada completa La Bañeza–Madrid alineada con el perfil IGN de la A-6
+ * (9.915 de 12.976 s emparejados, 615 ventanas de 10 s, RMSE 1,40 L/h):
+ *   caudal ≈ 1,158 + 0,178·P_rueda[kW] + 0,025·v[km/h] L/h, con motor encendido.
+ * Sin codo de alta carga hasta 42 kW (máximo observado); por encima es extrapolación.
+ * Reproduce la curva llana medida (≈ 6,0 L/100 km a 120 km/h).
+ * Versión 1 (ventanas de 20 s, tramo parcial): 0,42 + 0,215·P + 0,026·v. η y P
  * se expresan con la física usada en la alineación (CdA 0,57), por eso η sale alto:
  * es una escala interna coherente, no el rendimiento del motor.
  * Para decidir se usa la variante "decisión" (sin apagado de motor), que es convexa
@@ -149,10 +153,10 @@ export const KIA_HEV_PRELIMINARY_ENVELOPE: VehiclePhysicsParams = {
 export const KIA_HEV_FITTED: VehiclePhysicsParams = {
   ...KIA_HEV_PRELIMINARY,
   id: "kia-hev-a6-fit",
-  label: "Kia híbrido (ajuste con régimen, 1 pasada)",
-  marginalEfficiency: 1 / (0.215 * 8.889),
-  basePowerW: (0.42 * GASOLINE_LHV_J_PER_L) / 3600,
-  distanceFuelJPerM: (0.026 * 3.6 * GASOLINE_LHV_J_PER_L) / 3600,
+  label: "Kia híbrido (ajuste con régimen v2, pasada A-6 completa)",
+  marginalEfficiency: 1 / (0.178 * 8.889),
+  basePowerW: (1.158 * GASOLINE_LHV_J_PER_L) / 3600,
+  distanceFuelJPerM: (0.025 * 3.6 * GASOLINE_LHV_J_PER_L) / 3600,
   engineOffWhenNoLoad: true,
 };
 

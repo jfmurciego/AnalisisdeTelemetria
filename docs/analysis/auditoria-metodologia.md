@@ -73,3 +73,29 @@ Una pasada de Car Scanner (velocidad y caudal) se alineó con el perfil IGN de l
 **Conclusión honesta:** con lo medido hasta ahora, en este híbrido a velocidad de autovía **bajar la consigna ahorra bastante menos de lo que predicen los modelos genéricos** (un 2 % con un 5 % más de tiempo, frente a un 7–9 %). El consumo por kilómetro del Kia cambia poco entre 110 y 125 km/h. Esto es una sola pasada, con caudal OBD de resolución 1 L/h y potencias hasta 39 kW: hace falta al menos una pasada por subidas largas (más de 40 kW) y otra a consigna fija distinta para cerrar la cuestión del codo y de la curva por velocidad.
 
 Las cifras del análisis nacional (`autovias-espana.md`) siguen usando el híbrido genérico con codo y deben leerse como **escenario con pérdida de rendimiento a alta carga**, no como predicción para el Kia.
+
+## Calibración v2 del Kia (pasada A-6 completa)
+
+Datos: una pasada real La Bañeza–Madrid (≈ 309 km), alineada a 1 Hz con el perfil IGN de la A-6
+(9.915 de 12.976 s emparejados a menos de 60 m). No se incorporan trazas ni coordenadas al repositorio;
+solo los agregados siguientes.
+
+| Magnitud | Valor |
+|---|---|
+| Ventanas de 10 s útiles | 615 (de 657) |
+| Potencia en rueda observada | −16,8 a 42,2 kW |
+| Ajuste con motor encendido | caudal ≈ 1,158 + 0,178·P[kW] + 0,025·v[km/h] L/h (RMSE 1,40 L/h) |
+| Codo de alta carga | no detectado hasta 42 kW (términos de codo negativos o sin mejora) |
+| Con P ≤ 0 | caudal ≈ 0 (motor apagado) |
+| L/100 km por velocidad (llano) | 6,5 (102) · 6,2 (107) · 6,4 (116) · 6,0 (120) · 5,9 (125) · 6,3 (130) · 6,8 (137) |
+
+Resultado en la A-6 con el modelo v2 (decidido con la variante convexa, medido con el ajuste), frente a 120 fijo:
+
+| Sentido | +0 % tiempo | +2 % tiempo | +4 % tiempo |
+|---|---|---|---|
+| Hacia Madrid | −0,2 % | +0,1 % | −0,8 % |
+| Hacia A Coruña | −0,4 % | −0,4 % | −1,4 % |
+
+Lectura: con este coche y en el rango medido, el consumo casi no depende de la velocidad entre 105 y 125 km/h,
+y redistribuir la velocidad entre tramos ahorra muy poco. La hipótesis de levantar el pie en subidas fuertes
+no está probada ni refutada: falta una pasada con rampas largas por encima de 42 kW.
