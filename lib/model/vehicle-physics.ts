@@ -6,7 +6,8 @@
  *   F_pendiente = m · g · sin θ
  *   F_aero     = ½ · ρ · CdA · (v + v_viento)² · signo
  *   E_rueda    = (F_rodadura + F_pendiente + F_aero) · L + ½ · m·(1+δ) · (v₂² − v₁²)
- *   E_comb     = max(E_rueda, 0) / η_marginal + P_base · t
+ *   P_rueda    = max(E_rueda, 0) / t
+ *   E_comb     = (P_rueda / η_marginal + k₂ · P_rueda² + P_base) · t   (Willans cuadrático)
  *   litros     = E_comb / PCI_volumétrico
  *
  * Cuando E_rueda < 0 el vehículo debe frenar; un híbrido recupera una fracción
@@ -17,12 +18,14 @@
  * con telemetría propia mediante `calibrateWillans`.
  */
 
-export const PHYSICS_MODEL_VERSION = "0.1.0";
+export const PHYSICS_MODEL_VERSION = "0.2.0";
 
 export const GRAVITY = 9.80665;
 /** Poder calorífico inferior de la gasolina E5 ≈ 32,0 MJ/L. */
 export const GASOLINE_LHV_J_PER_L = 32.0e6;
 export const DIESEL_LHV_J_PER_L = 35.8e6;
+/** Para eléctricos la "unidad de combustible" es 1 kWh de batería. */
+export const KWH_J = 3.6e6;
 
 export type ParameterSource = "assumed" | "datasheet" | "calibrated";
 
@@ -39,6 +42,12 @@ export interface VehiclePhysicsParams {
   crr: number;
   /** Rendimiento marginal depósito→rueda (pendiente de la línea de Willans). */
   marginalEfficiency: number;
+  /**
+   * Término cuadrático de Willans k₂ (1/W): pérdidas que crecen con el cuadrado
+   * de la potencia (régimen alto, reducciones, motor térmico forzado en híbridos).
+   * 0 = Willans lineal. Hace que subir más despacio ahorre de verdad.
+   */
+  quadraticLossPerW?: number;
   /** Potencia química consumida con independencia de la carga (fricción, auxiliares), W. */
   basePowerW: number;
   /** Fracción de la energía de frenado recuperada en batería (0 si no es híbrido). */
@@ -46,6 +55,8 @@ export interface VehiclePhysicsParams {
   /** Litros de combustible equivalentes a 1 kWh de batería (≈ 1 / (η_motor·PCI)). */
   batteryFuelEquivalentLPerKWh: number;
   fuelLhvJPerL: number;
+  /** Unidad del portador de energía: litros de combustible o kWh de batería (eléctricos). */
+  energyUnit?: "L" | "kWh";
   source: ParameterSource;
   notes: string[];
 }
@@ -70,6 +81,7 @@ export const GENERIC_COMPACT_HEV: VehiclePhysicsParams = {
   rotationalInertiaFactor: 0.04,
   crr: 0.009,
   marginalEfficiency: 0.33,
+  quadraticLossPerW: 3e-6,
   basePowerW: 2000,
   regenEfficiency: 0.6,
   batteryFuelEquivalentLPerKWh: 0.32,
@@ -160,7 +172,8 @@ export function segmentEnergy(
   const wheelEnergyJ = roadLoad(params, speedMs, gradePct, env).totalN * lengthM + kineticJ;
   const positiveJ = Math.max(wheelEnergyJ, 0);
   const negativeJ = Math.max(-wheelEnergyJ, 0);
-  const fuelJ = positiveJ / params.marginalEfficiency + params.basePowerW * timeS;
+  const wheelPowerW = positiveJ / timeS;
+  const fuelJ = positiveJ / params.marginalEfficiency + (params.quadraticLossPerW ?? 0) * wheelPowerW * wheelPowerW * timeS + params.basePowerW * timeS;
   const regenJ = negativeJ * params.regenEfficiency;
   return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
 }

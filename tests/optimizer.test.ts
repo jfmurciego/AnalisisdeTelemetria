@@ -32,7 +32,7 @@ test("downhill beyond equilibrium produces regeneration instead of negative fuel
 });
 
 test("calibration recovers the generating parameters from noiseless synthetic samples", () => {
-  const truth = { ...vehicle, cdaM2: 0.68, crr: 0.011, marginalEfficiency: 0.3, basePowerW: 2500 };
+  const truth = { ...vehicle, cdaM2: 0.68, crr: 0.011, marginalEfficiency: 0.3, basePowerW: 2500, quadraticLossPerW: 5e-6 };
   const samples: SteadySample[] = [];
   for (const speedKph of [60, 75, 90, 100, 110, 120, 130]) {
     for (const gradePct of [-1, 0, 1, 2, 3, 4]) samples.push({ speedKph, gradePct, fuelRateLph: steadyFuelRateLph(truth, speedKph, gradePct) });
@@ -42,6 +42,7 @@ test("calibration recovers the generating parameters from noiseless synthetic sa
   assert.ok(Math.abs(result.params.crr - 0.011) < 0.0005);
   assert.ok(Math.abs(result.params.marginalEfficiency - 0.3) < 0.005);
   assert.ok(Math.abs(result.params.basePowerW - 2500) < 50);
+  assert.ok(Math.abs((result.params.quadraticLossPerW ?? 0) - 5e-6) < 3e-7);
   assert.ok(result.rSquared > 0.999);
   assert.equal(result.params.source, "calibrated");
 });
@@ -137,4 +138,17 @@ test("flat-only samples fix η and still fit drag and rolling terms", () => {
   assert.equal(result.params.marginalEfficiency, vehicle.marginalEfficiency);
   assert.ok(Math.abs(result.params.cdaM2 - 0.66) < 0.01);
   assert.ok(Math.abs(result.params.crr - 0.01) < 0.0005);
+});
+
+test("quadratic Willans term makes the optimizer ease off on climbs", async () => {
+  const segments = await syntheticSegments();
+  const band = { minKph: 100, maxKph: 120, entrySpeedKph: 120 };
+  const climbMean = (k: number) => {
+    const plan = optimizeSpeedProfile({ ...vehicle, quadraticLossPerW: k }, segments, band, { ...objective, valueOfTimeEurPerH: 20 });
+    const climb = plan.segments.filter((s) => s.startM >= 11000 && s.startM < 17000);
+    const flat = plan.segments.filter((s) => s.startM >= 2000 && s.startM < 8000);
+    const mean = (list: typeof climb) => list.reduce((sum, s) => sum + s.speedKph, 0) / list.length;
+    return mean(flat) - mean(climb);
+  };
+  assert.ok(climbMean(8e-6) > climbMean(0) + 1, `diferencia llano−subida: lineal ${climbMean(0)}, cuadrático ${climbMean(8e-6)}`);
 });

@@ -17,6 +17,9 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Script local `scripts/calibrate-from-telemetry.ts`: curva empírica y calibración provisional con sesiones privadas, solo agregados.
 - Calibración con η fijado cuando no hay variación de pendiente (sesiones sin GPS).
 - Panel "Optimizador de consigna" en la app: carga de perfil CSV, modos consumo / equilibrio / tiempo, precio, consigna, perfil y consigna recomendada frente a crucero fijo, avisos con lectura por voz (Web Speech API, local).
+- Término cuadrático de Willans (k₂·P²) en el modelo y en la calibración iterativa: subir más despacio pasa a tener valor cuando el motor pierde rendimiento a alta carga.
+- Catálogo de vehículos genéricos (utilitario gasolina, diésel, SUV, híbrido, eléctrico en kWh).
+- Análisis masivo (`lib/optimizer/batch.ts`, `scripts/batch-analysis.ts`) e informe sintético `docs/analysis/analisis-sintetico.md`.
 - Plan de trabajo por fases (`docs/plan/plan-de-trabajo.md`) y ADR 0007.
 
 ## [0.3.0] - 2026-09-14
