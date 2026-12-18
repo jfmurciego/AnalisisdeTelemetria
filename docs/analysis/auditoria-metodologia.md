@@ -99,3 +99,29 @@ Resultado en la A-6 con el modelo v2 (decidido con la variante convexa, medido c
 Lectura: con este coche y en el rango medido, el consumo casi no depende de la velocidad entre 105 y 125 km/h,
 y redistribuir la velocidad entre tramos ahorra muy poco. La hipótesis de levantar el pie en subidas fuertes
 no está probada ni refutada: falta una pasada con rampas largas por encima de 42 kW.
+
+### Calibración v3 (sustituye a la v2): potencia sostenida
+
+La v2 daba solo +22 % de consumo en llano de 100 a 150 km/h, cuando la física del aire pide en torno a +50 %.
+Causa: con ventanas de 10 s, la batería del híbrido cubre los repechos cortos y la pendiente caudal/potencia sale
+baja (η aparente 0,64). Al alargar la ventana, la pendiente sube y se estabiliza:
+
+| Ventana | n | η aparente | Término de velocidad libre |
+|---|---|---|---|
+| 10 s | 615 | 0,64 | 0,025 L/h por km/h |
+| 30 s | 200 | 0,60 | 0,025 |
+| 60 s | 98 | 0,41 | −0,021 |
+| 120 s | 51 | 0,36 | 0,000 |
+
+Modelo v3: caudal ≈ 1,84 + P/(0,36·8,889) L/h con motor encendido y ≈ 0 con P ≤ 0 (RMSE 1,84 L/h, n 51).
+En llano da 5,4 L/100 km a 100 km/h, 6,05 a 120 (medido ≈ 6,0) y 7,6 a 150.
+
+Resultado en la A-6 con la v3, frente a 120 fijo:
+
+| Sentido | +0 % tiempo | +2 % tiempo | +5 % tiempo |
+|---|---|---|---|
+| Hacia Madrid | −0,5 % | −1,9 % | −4,0 % |
+| Hacia A Coruña | −0,6 % | −2,3 % | −4,4 % |
+
+Limitaciones: fuera de 105–135 km/h y de 42 kW es extrapolación física. Los repechos cortos (< 1 min) cuestan
+menos de lo que dice el modelo, porque los cubre la batería.
