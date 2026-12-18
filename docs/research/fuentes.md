@@ -42,3 +42,18 @@ Consultadas el 2026-12-17.
 
 - km77, medición 120 vs 110 km/h (2011). https://www.km77.com/revista/teletransporte/el-ahorro-de-combustible-no-sera-de-mas-del-2/
 - Ministerio de Transportes, Anejo 17 estudio de rentabilidad (valores HEATCO). https://cdn.transportes.gob.es/portal-web-transportes/ministerio/actividades_y_servicios/estudios-planificacion/memoria-y-anejos/a17._estudio_de_rentabilidad.pdf
+
+## Revisión r2 (2026-12-18)
+
+- ecoDriver, informe final publicable (FP7, 288611). https://cordis.europa.eu/docs/projects/cnect/1/288611/080/deliverables/001-Part1Finalpublishablesummaryreport160612.pdf
+- Vahidi, A., Sciarretta, A. *Energy Saving Potentials of Connected and Automated Vehicles*. Transportation Research Part C. https://cecas.clemson.edu/~avahidi/wp-content/uploads/2018/09/ReviewPaper_Vahidi_Sciarretta.pdf
+- FHWA-HRT-18-037, cap. 7. https://www.fhwa.dot.gov/publications/research/operations/18037/007.cfm
+- Corcoba Magaña, V., Muñoz Organero, M. *Algoritmo para el cálculo de la velocidad media óptima en una ruta (ASGA)*. RIAI 11(4), 2014. https://www.elsevier.es/es-revista-revista-iberoamericana-automatica-e-informatica-331-articulo-algoritmo-el-calculo-velocidad-media-S1697791214000624
+- Continental, ahorro de eHorizon. https://www.continental.com/en/press/press-releases/savings-ehorizon/
+- HERE, ADAS y estándares (ADASIS). https://www.here.com/learn/blog/here-adas-automotive-standards
+- HERE Routing, modelo físico de consumo. https://docs.here.com/routing/docs/consumption-ev-physical
+- Lexus, navegación predictiva para eficiencia. https://media.lexus.co.uk/lexus-applies-intelligent-navigation-technology-to-raise-fuel-and-emissions-efficiency/
+- A Better Routeplanner, consumo de referencia. https://abrp.featurebase.app/articles/3305478-reference-consumption
+- opendbc, Kia K5 Hybrid 2020-22. https://opendbc-site.pages.dev/cars/kia-k5-hybrid-2020-22
+- GraphHopper, datos de elevación. https://www.graphhopper.com/blog/2026/03/23/more-precise-elevation-data-for-graphhopper/
+- OSM, clave `incline`. https://wiki.openstreetmap.org/wiki/Key:incline

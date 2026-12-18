@@ -29,6 +29,8 @@ Estado: borrador de investigación `r1` (2026-12-17). Documento de apoyo; no con
 | [velocidad-economica.md](velocidad-economica.md) | Compromiso consumo–tiempo, valor del tiempo en España, tablas |
 | [software-y-datos.md](software-y-datos.md) | Repositorios open source, APIs y fuentes de datos españolas |
 | [aplicacion-al-proyecto.md](aplicacion-al-proyecto.md) | Cómo encaja todo en el roadmap, diseño del asistente y experimentos propuestos |
+| [proyectos-similares.md](proyectos-similares.md) | Sistemas, proyectos, apps y software parecidos, y qué reutilizar |
+| [auditoria-metodologica.md](auditoria-metodologica.md) | Por qué el optimizador actual es grueso y plano, y cómo corregirlo |
 | [fuentes.md](fuentes.md) | Bibliografía con enlaces |
 
 ## Límites
