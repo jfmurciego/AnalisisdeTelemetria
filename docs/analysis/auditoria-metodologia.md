@@ -93,8 +93,8 @@ Resultado en la A-6 con el modelo v2 (decidido con la variante convexa, medido c
 
 | Sentido | +0 % tiempo | +2 % tiempo | +4 % tiempo |
 |---|---|---|---|
-| Hacia Madrid | −0,2 % | +0,1 % | −0,8 % |
-| Hacia A Coruña | −0,4 % | −0,4 % | −1,4 % |
+| La Coruña→Madrid (589 km) | −0,2 % | +0,1 % | −0,8 % |
+| Madrid→La Coruña (589 km) | −0,4 % | −0,4 % | −1,4 % |
 
 Lectura: con este coche y en el rango medido, el consumo casi no depende de la velocidad entre 105 y 125 km/h,
 y redistribuir la velocidad entre tramos ahorra muy poco. La hipótesis de levantar el pie en subidas fuertes
@@ -120,8 +120,8 @@ Resultado en la A-6 con la v3, frente a 120 fijo:
 
 | Sentido | +0 % tiempo | +2 % tiempo | +5 % tiempo |
 |---|---|---|---|
-| Hacia Madrid | −0,5 % | −1,9 % | −4,0 % |
-| Hacia A Coruña | −0,6 % | −2,3 % | −4,4 % |
+| La Coruña→Madrid (589 km) | −0,5 % | −1,9 % | −4,0 % |
+| Madrid→La Coruña (589 km) | −0,6 % | −2,3 % | −4,4 % |
 
 Limitaciones: fuera de 105–135 km/h y de 42 kW es extrapolación física. Los repechos cortos (< 1 min) cuestan
 menos de lo que dice el modelo, porque los cubre la batería.
@@ -171,18 +171,23 @@ Perfil `kia-hev-curve` (parámetro nuevo `gradeWorkFactor` = 0,50).
 | Medido (L/100 km) | 5,0 | 5,4 | 5,9 | 6,4 | 6,9 |
 | Modelo v5 | 5,4 | 5,6 | 5,9 | 6,3 | 6,7 |
 
-A-6, La Bañeza–Madrid (sentido de PK decreciente), frente a ir siempre al límite legal (máx. 120):
+A-6, La Bañeza–Madrid (PK 303 → PK 6, 298,7 km), frente a ir siempre al límite legal (máx. 120).
+Recorte con `route-cues.ts --from-km 290.6` sobre el perfil `a6-decreasing`.
+Contraste con la pasada real: 288 km en movimiento, 16,7 L (5,79 L/100 km) y 154 min; el modelo a
+velocidad legal da 17,1 L (5,73 L/100 km) y 155 min.
 
 | Estrategia | Litros | Tiempo | Ahorro | Tiempo extra |
 |---|---|---|---|---|
-| Límite legal | 34,3 | 301 min | — | — |
-| Plan, +2 % de tiempo | 33,8 | 307 min | −1,6 % | +1,8 % |
-| Plan, +5 % de tiempo | 33,2 | 314 min | −3,2 % | +4,2 % |
-| Fijo a 115 | 33,4 | 313 min | −2,8 % | +4,1 % |
-| Plan, +10 % de tiempo | 32,8 | 322 min | −4,6 % | +7,0 % |
-| Fijo a 110 | 32,5 | 326 min | −5,4 % | +8,4 % |
-| Fijo a 100 | 31,0 | 357 min | −9,7 % | +18,6 % |
+| Límite legal | 17,1 | 155 min | — | — |
+| Plan, +2 % de tiempo | 16,8 | 158 min | −1,9 % | +1,8 % |
+| Plan, +5 % de tiempo | 16,5 | 162 min | −3,8 % | +4,8 % |
+| Fijo a 115 | 16,7 | 161 min | −2,6 % | +3,8 % |
+| Plan, +10 % de tiempo | 16,3 | 165 min | −4,6 % | +6,8 % |
+| Fijo a 110 | 16,3 | 167 min | −5,0 % | +8,0 % |
 
-Sentido La Coruña: −1,4 %, −3,0 % y −4,7 % con +2, +5 y +10 % de tiempo.
+Madrid–La Bañeza (PK 6 → 303, 298,6 km): límite legal 17,7 L y 154 min; plan −1,5 %, −3,4 % y −4,3 %
+con +1,8 %, +4,8 % y +7,2 % de tiempo.
+Corrección: una versión anterior de esta tabla daba 34,3 L y 301 min; eran los 589 km de la A-6 completa
+(La Coruña–Madrid), mal etiquetados como La Bañeza–Madrid.
 Lectura: casi todo el ahorro viene de bajar la velocidad media; repartirla por tramos añade unas
 cuatro décimas a igual tiempo.
