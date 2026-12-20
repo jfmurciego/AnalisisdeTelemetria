@@ -158,3 +158,31 @@ modelo v3 lineal ya es conservador al respecto. Lo único que lo justificaría e
 y los datos del Kia dicen lo contrario hasta 40 kW. Para probar rampas más duras (> 5 %, > 45 kW) hace
 falta otra pasada; para separar motor y batería, registrar el par o la carga calculada y la corriente de la
 batería híbrida en carretera (en esta app esos PID solo aparecen en los trayectos urbanos).
+
+## Curva propia del Kia (v5) y ahorro en la A-6
+
+Ajuste conjunto en 434 bloques de 500 m (95–140 km/h) que separa el trabajo contra aire y rodadura
+del trabajo de pendiente: 2,32 L/h + 0,276 L/kWh (aire, rodadura, inercia) + 0,137 L/kWh (pendiente).
+La pendiente cuesta la mitad por kWh porque la batería ayuda al subir y se recarga al bajar.
+Perfil `kia-hev-curve` (parámetro nuevo `gradeWorkFactor` = 0,50).
+
+| Velocidad en llano | 100 | 110 | 120 | 130 | 140 |
+|---|---|---|---|---|---|
+| Medido (L/100 km) | 5,0 | 5,4 | 5,9 | 6,4 | 6,9 |
+| Modelo v5 | 5,4 | 5,6 | 5,9 | 6,3 | 6,7 |
+
+A-6, La Bañeza–Madrid (sentido de PK decreciente), frente a ir siempre al límite legal (máx. 120):
+
+| Estrategia | Litros | Tiempo | Ahorro | Tiempo extra |
+|---|---|---|---|---|
+| Límite legal | 34,3 | 301 min | — | — |
+| Plan, +2 % de tiempo | 33,8 | 307 min | −1,6 % | +1,8 % |
+| Plan, +5 % de tiempo | 33,2 | 314 min | −3,2 % | +4,2 % |
+| Fijo a 115 | 33,4 | 313 min | −2,8 % | +4,1 % |
+| Plan, +10 % de tiempo | 32,8 | 322 min | −4,6 % | +7,0 % |
+| Fijo a 110 | 32,5 | 326 min | −5,4 % | +8,4 % |
+| Fijo a 100 | 31,0 | 357 min | −9,7 % | +18,6 % |
+
+Sentido La Coruña: −1,4 %, −3,0 % y −4,7 % con +2, +5 y +10 % de tiempo.
+Lectura: casi todo el ahorro viene de bajar la velocidad media; repartirla por tramos añade unas
+cuatro décimas a igual tiempo.

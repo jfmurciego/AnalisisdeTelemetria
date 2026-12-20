@@ -57,6 +57,12 @@ export interface VehiclePhysicsParams {
   quadraticLossPerW?: number;
   /** Potencia en rueda a partir de la cual el rendimiento cae (reducción de marcha, régimen alto), W. */
   highLoadKneeW?: number;
+  /**
+   * Fracción del trabajo gravitatorio que se paga con combustible (1 = todo). En un híbrido la
+   * batería cubre parte de las subidas y se recarga en las bajadas, así que el coste efectivo de
+   * la pendiente es menor que el del aire o la rodadura. Solo afecta al modelo de Willans.
+   */
+  gradeWorkFactor?: number;
   /** Sobrecoste relativo de cada W por encima del codo (0,3 = un 30 % más de combustible por W). */
   highLoadPenalty?: number;
   /**
@@ -247,11 +253,17 @@ export function segmentEnergy(
     const regenJ = negativeJ * params.regenEfficiency;
     return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
   }
+  const gf = params.gradeWorkFactor ?? 1;
+  const load = gf === 1 ? undefined : roadLoad(params, speedMs, gradePct, env);
+  const fuelWorkJ = load ? (load.rollingN + load.aeroN + gf * load.gradeN) * lengthM + kineticJ : wheelEnergyJ;
+  const fuelPositiveJ = Math.max(fuelWorkJ, 0);
+  const fuelPowerW = fuelPositiveJ / timeS;
+  const fuelAboveKneeW = params.highLoadKneeW === undefined ? 0 : Math.max(0, fuelPowerW - params.highLoadKneeW);
   const fuelJ =
-    positiveJ / params.marginalEfficiency +
-    (params.quadraticLossPerW ?? 0) * wheelPowerW * wheelPowerW * timeS +
-    ((params.highLoadPenalty ?? 0) * aboveKneeW * timeS) / params.marginalEfficiency +
-    (params.engineOffWhenNoLoad && positiveJ <= 0 ? 0 : params.basePowerW * timeS + (params.distanceFuelJPerM ?? 0) * lengthM);
+    fuelPositiveJ / params.marginalEfficiency +
+    (params.quadraticLossPerW ?? 0) * fuelPowerW * fuelPowerW * timeS +
+    ((params.highLoadPenalty ?? 0) * fuelAboveKneeW * timeS) / params.marginalEfficiency +
+    (params.engineOffWhenNoLoad && fuelPositiveJ <= 0 ? 0 : params.basePowerW * timeS + (params.distanceFuelJPerM ?? 0) * lengthM);
   const regenJ = negativeJ * params.regenEfficiency;
   return { timeS, wheelEnergyJ, fuelL: fuelJ / params.fuelLhvJPerL, regenJ, brakeLossJ: negativeJ - regenJ };
 }

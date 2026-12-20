@@ -189,12 +189,35 @@ export const KIA_HEV_V4: VehiclePhysicsParams = {
   },
 };
 
+/**
+ * Curva propia del Kia (v5), ajustada con los 434 bloques de 500 m de la pasada del 5-9
+ * (La Bañeza–Madrid, 95–140 km/h), separando el trabajo contra aire y rodadura del de la pendiente:
+ *   combustible ≈ 2,32 L/h · t + 0,276 L/kWh · E_aire+rodadura+inercia + 0,137 L/kWh · E_pendiente
+ *   (errores estándar 0,61 · 0,034 · 0,011).
+ * La pendiente cuesta la mitad por kWh que el aire: la batería sube y se recarga al bajar.
+ * Llano: 5,4 L/100 km a 100 km/h, 5,9 a 120, 6,7 a 140 (medido 5,0 · 5,9 · 6,9).
+ * Por pendiente (medido → modelo): llano 5,96 → 6,00; 1–2 % 7,1 → 6,8; 2–3 % 8,2 → 7,3;
+ * bajadas de −4 a −2 % 3,1 → 4,2. Fuera de 95–140 km/h y de ±4 % es extrapolación.
+ */
+export const KIA_HEV_CURVE: VehiclePhysicsParams = {
+  ...KIA_HEV_PRELIMINARY,
+  id: "kia-hev-curve",
+  label: "Kia híbrido (curva propia v5, pasada A-6)",
+  marginalEfficiency: 1 / (0.276 * 8.889),
+  basePowerW: (2.323 * GASOLINE_LHV_J_PER_L) / 3600,
+  distanceFuelJPerM: 0,
+  gradeWorkFactor: 0.137 / 0.276,
+  engineOffWhenNoLoad: true,
+};
+
+export const KIA_HEV_CURVE_DECISION: VehiclePhysicsParams = { ...KIA_HEV_CURVE, id: "kia-hev-curve-decision", label: "Kia híbrido (curva propia, variante convexa para decidir)", engineOffWhenNoLoad: false };
+
 export const KIA_HEV_FITTED_DECISION: VehiclePhysicsParams = { ...KIA_HEV_FITTED, id: "kia-hev-a6-fit-decision", label: "Kia híbrido (ajuste, variante convexa para decidir)", engineOffWhenNoLoad: false };
 
 export const VEHICLE_CATALOG: VehiclePhysicsParams[] = [GENERIC_SMALL_GASOLINE, GENERIC_COMPACT_DIESEL, GENERIC_SUV_GASOLINE, GENERIC_COMPACT_HEV, GENERIC_BEV];
 
 /** Perfiles del Kia calibrados con datos reales (preliminares); fuera del análisis masivo genérico. */
-export const KIA_PROFILES: VehiclePhysicsParams[] = [KIA_HEV_V4, KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, KIA_HEV_PRELIMINARY, KIA_HEV_PRELIMINARY_ENVELOPE];
+export const KIA_PROFILES: VehiclePhysicsParams[] = [KIA_HEV_CURVE, KIA_HEV_CURVE_DECISION, KIA_HEV_V4, KIA_HEV_FITTED, KIA_HEV_FITTED_DECISION, KIA_HEV_PRELIMINARY, KIA_HEV_PRELIMINARY_ENVELOPE];
 
 /** Precio de referencia por unidad de energía, € (supuestos editables). */
 export const REFERENCE_ENERGY_PRICES: Record<string, number> = {
@@ -205,6 +228,8 @@ export const REFERENCE_ENERGY_PRICES: Record<string, number> = {
   "generic-bev": 0.45,
   "kia-hev-a6-prelim": 1.55,
   "kia-hev-a6-fit": 1.55,
+  "kia-hev-curve": 1.55,
+  "kia-hev-curve-decision": 1.55,
   "kia-hev-v4-gears": 1.55,
   "kia-hev-a6-fit-decision": 1.55,
   "kia-hev-a6-prelim-envelope": 1.55,
