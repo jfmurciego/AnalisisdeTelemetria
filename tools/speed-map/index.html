@@ -66,7 +66,6 @@ aside{border-left:1px solid var(--line);height:min(70vh,700px);min-height:460px;
 .bm{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--mute);margin-top:2px}
 .bm b{color:var(--ink);font-weight:600}
 .dpos{color:light-dark(#c2410c,#ff9b6b)}.dneg{color:light-dark(#15803d,#7ad99a)}
-.lim{font-size:11.5px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;font-weight:500}
 .adj{display:flex;gap:4px;margin-top:6px;align-items:center}
 .adj button{min-height:30px;min-width:36px;padding:0 6px;color:var(--ink);background:var(--card);border:1px solid var(--line);font-size:15px;font-weight:700}
 .adj span{font-size:12px;color:var(--mute);margin-left:4px}
@@ -171,7 +170,6 @@ footer p{margin:0 0 8px;max-width:110ch}
 <div class="abtns">
 <button id="pickA">Marcar inicio en el mapa</button><button id="pickB">Marcar fin</button>
 <button id="copy">Copiar hoja de ruta</button>
-<label><input type="checkbox" id="optLim" checked> Aviso de límite</label>
 <button id="reset" hidden>Quitar ajustes</button>
 </div>
 </div>
@@ -194,7 +192,6 @@ footer p{margin:0 0 8px;max-width:110ch}
 <footer><div class="wrap">
 <p><b>Cómo se calcula.</b> El perfil de la carretera (un punto cada 25 m, cota del IGN) se corta en celdas de 50 m. Las celdas seguidas con la misma pendiente (±0,75 puntos) se unen en un <b>tramo de rasante</b>, de hasta 2 km: una recta larga es un tramo y cada cambio de rasante abre otro. Un optimizador (programación dinámica) elige una velocidad por tramo de rasante entre 60 y 150 km/h, en pasos de 1 km/h, con aceleraciones suaves y cobrando la energía de cada cambio. Los tramos seguidos con la misma velocidad forman una <b>consigna</b>; ninguna dura menos de 300 m. <b>Consumo</b>: tu velocidad en llano y bajadas y, en subidas, menos lo que marque la regla según la pendiente. <b>Misma hora</b>: llegar a la misma hora que a velocidad fija gastando lo mínimo. <b>Tiempo</b>: gastar lo mismo llegando antes. <b>Coste €</b>: mínimo de combustible más tiempo valorado con tu precio y tu hora.</p>
 <p><b>Qué esperar.</b> En <b>subidas</b> tu Kia v4 reduce de marcha y sube de régimen cuando le pides mucho par, y ahí gasta más por cada km/h: en modo coste la consigna baja (con tu hora a 10 €/h, unos 100–105 km/h en La Mota del Marqués, Guadarrama, Manzanal o Piedrafita). En <b>bajadas fuertes</b> la gravedad empuja más de lo que frena el aire y compensa dejarlo correr. En llano manda la velocidad de referencia y lo que vale tu hora: con 15 €/h las subidas se quedan en 112–120.</p>
-<p><b>Límites.</b> La consigna no se recorta al límite legal; solo hay un aviso discreto y desactivable. La responsabilidad de la velocidad es del conductor. Los avisos son orientativos y no sustituyen a la señalización ni al tráfico.</p>
 <p><b>Datos.</b> "Tu Kia v4": ajustado con tu pasada La Bañeza–Madrid del 5-9 (velocidad, caudal y RPM por OBD, colocada sobre el perfil IGN de la A-6): marchas medidas (6ª 46,0 · 5ª 37,5 · 4ª 27,8 km/h por 1000 rpm), cambio a 5ª con ≈ 105 Nm y a 4ª con ≈ 130 Nm, fricción según el régimen (Heywood, 1,58 L) y rendimiento indicado 0,398; motor apagado sin carga. Fuera de 85–140 km/h es extrapolación. El v3 lineal queda para comparar. La regeneración no se descuenta en híbridos. El resto de coches son genéricos. Geometría © OpenStreetMap contributors (ODbL); altimetría IGN MDT25 (CC BY 4.0); mapa base Natural Earth; municipios es-atlas (IGN) con padrón INE. Motor v<span id="ver"></span>.</p>
 </div></footer>
 <div id="toast" hidden></div>
@@ -215,14 +212,14 @@ const distTxt=m=>m>=1000?fmt(m/1000,1)+' km':Math.round(m/50)*50+' m';
 const DIRS=[['increasing','PK ↑'],['decreasing','PK ↓']];
 const MODES=[['consumo','Consumo'],['hora','Misma hora'],['tiempo','Tiempo'],['coste','Coste €']];
 const MODEINFO={consumo:'Consumo: a tu velocidad en llano y bajadas; en subidas baja según la pendiente, con esta regla:',hora:'Misma hora: llegas a la misma hora que yendo a velocidad fija y gastas lo mínimo.',tiempo:'Tiempo: gastas lo mismo que yendo a velocidad fija y llegas lo antes posible.',coste:'Coste €: mínimo de combustible más tiempo valorado con tu hora (ajústala abajo, en el sweet spot).'};
-const S={road:'a6',dir:'increasing',veh:E.VEHICLES[0].id,v:120,a:0,b:null,mode:'consumo',rule:E.DEFAULT_GRADE_RULE.map(r=>[...r]),vot:15,price:null,lim:true,ov:{},pick:null};
+const S={road:'a6',dir:'increasing',veh:E.VEHICLES[0].id,v:120,a:0,b:null,mode:'consumo',rule:E.DEFAULT_GRADE_RULE.map(r=>[...r]),vot:15,price:null,ov:{},pick:null};
 // Ajustes guardados: de versiones anteriores se conservan vía, velocidad, hora y aviso; el modo vuelve a consumo y el Kia v3 pasa al v4.
-try{const s4=localStorage.getItem('consigna4'),s=JSON.parse(s4||localStorage.getItem('consigna3')||localStorage.getItem('consigna2')||'{}');for(const k of s4?['road','dir','veh','v','mode','rule','vot','lim']:['road','dir','veh','v','vot','lim'])if(k in s)S[k]=s[k]}catch{}
+try{const s4=localStorage.getItem('consigna4'),s=JSON.parse(s4||localStorage.getItem('consigna3')||localStorage.getItem('consigna2')||'{}');for(const k of s4?['road','dir','veh','v','mode','rule','vot']:['road','dir','veh','v','vot'])if(k in s)S[k]=s[k]}catch{}
 if(!Array.isArray(S.rule)||S.rule.length!==3)S.rule=E.DEFAULT_GRADE_RULE.map(r=>[...r]);
 if(S.veh==='kia-hev-a6-fit')S.veh=E.VEHICLES[0].id;
 if(!E.VEHICLES.some(v=>v.id===S.veh))S.veh=E.VEHICLES[0].id;
 const layerId=(r,d)=>(INDEX.find(x=>x.road===r&&x.direction===d)||{}).id;
-const save=()=>{try{localStorage.setItem('consigna4',JSON.stringify({road:S.road,dir:S.dir,veh:S.veh,v:S.v,mode:S.mode,rule:S.rule,vot:S.vot,lim:S.lim}))}catch{}};
+const save=()=>{try{localStorage.setItem('consigna4',JSON.stringify({road:S.road,dir:S.dir,veh:S.veh,v:S.v,mode:S.mode,rule:S.rule,vot:S.vot}))}catch{}};
 const cache={};let INDEX=[],cur=null,R0=null,BASE=null;
 $('ver').textContent=E.ENGINE_VERSION;
 $('veh').innerHTML=E.VEHICLES.map(v=>`<option value="${v.id}">${esc(v.label)}</option>`).join('');
@@ -291,14 +288,14 @@ function drawLabels(){
 map.on('zoomend moveend',()=>{declutter();drawLabels()});
 
 /* ---------- Datos de vías ---------- */
-async function load(id){if(cache[id])return cache[id];const d=await (await fetch('data/'+id+'.json')).json();d._lim=rld(d.limit);if(d.grade50)fine(d);d.n=d.grade.length;return cache[id]=d}
+async function load(id){if(cache[id])return cache[id];const d=await (await fetch('data/'+id+'.json')).json();if(d.grade50)fine(d);d.n=d.grade.length;return cache[id]=d}
 // Pasa la capa de 200 m a celdas de 50 m: la pendiente fina viene en grade50 y la geometría se interpola.
 function fine(d){
   const k=4,n=d.grade.length,lerp=(a,i,f)=>a[i]==null||a[i+1]==null?(a[i]??a[i+1]??null):a[i]+(a[i+1]-a[i])*f;
-  const lat=[],lon=[],pk=[],elev=[],lim=[];
-  for(let i=0;i<n;i++)for(let j=0;j<k;j++){const f=j/k;lat.push(lerp(d.lat,i,f));lon.push(lerp(d.lon,i,f));pk.push(lerp(d.pk,i,f));elev.push(d.elev?lerp(d.elev,i,f):null);lim.push(d._lim[i])}
+  const lat=[],lon=[],pk=[],elev=[];
+  for(let i=0;i<n;i++)for(let j=0;j<k;j++){const f=j/k;lat.push(lerp(d.lat,i,f));lon.push(lerp(d.lon,i,f));pk.push(lerp(d.pk,i,f));elev.push(d.elev?lerp(d.elev,i,f):null)}
   lat.push(d.lat[n]);lon.push(d.lon[n]);pk.push(d.pk[n]);elev.push(d.elev?.[n]??null);
-  Object.assign(d,{lat,lon,pk,elev,_lim:lim,grade:d.grade50,segmentLengthM:d.segmentLengthM/k});
+  Object.assign(d,{lat,lon,pk,elev,grade:d.grade50,segmentLengthM:d.segmentLengthM/k});
   if(d.places)d.places=d.places.map(([nm,i,pp])=>[nm,i*k,pp]);
 }
 const far=(d,k)=>Math.abs(d.lat[k+1]-d.lat[k])+Math.abs(d.lon[k+1]-d.lon[k])>0.02;
@@ -348,7 +345,7 @@ function pressAll(){
 /* ---------- Cálculo ---------- */
 function compute(fit){
   if(!cur)return;
-  const p=veh(),segs=[];for(let i=S.a;i<S.b;i++)segs.push({len:cur.segmentLengthM,grade:cur.grade[i],limit:cur._lim[i]??null});
+  const p=veh(),segs=[];for(let i=S.a;i<S.b;i++)segs.push({len:cur.segmentLengthM,grade:cur.grade[i]});
   if(S.price==null){S.price=p.price;$('price').value=p.price}
   $('unit').textContent='€/'+p.energyUnit;
   const plan=E.blockPlan(p,segs,S.v,{mode:S.mode,min:60,max:150,rule:S.rule,price:S.price,vot:S.vot,overrides:S.ov});
@@ -403,10 +400,10 @@ function onRouteClick(e){
   if(e.originalEvent)L.DomEvent.stop(e);
   const d=cur,i=nearestIdx(d,e.latlng);
   if(S.pick){const pk=S.pick;S.pick=null;pressPick();if(pk==='a')setRange(i,S.b);else setRange(S.a,i);return}
-  const bi=blockAtIdx(i),b=R0.plan.blocks[bi],k=Math.min(i,d.n-1),lim=d._lim[k],g=d.grade[k];
+  const bi=blockAtIdx(i),b=R0.plan.blocks[bi],k=Math.min(i,d.n-1),g=d.grade[k];
   const place=placeAt(d,i);
   const html=`<div class="pop"><div class="muted">${esc(d.label)}${pkTxt(d,i)}</div>${place?`<div><b>${esc(place)}</b></div>`:''}
-  <div style="margin-top:4px">Cota ${d.elev?.[i]!=null?fmt(d.elev[i],0)+' m':'—'} · pendiente ${fmt(g,1)} %${lim?` · límite ${lim}`:''}</div>
+  <div style="margin-top:4px">Cota ${d.elev?.[i]!=null?fmt(d.elev[i],0)+' m':'—'} · pendiente ${fmt(g,1)} %</div>
   ${b?`<div style="margin-top:6px">Consigna <b class="k">${b.kph}</b> km/h <span class="muted">(${E.CLASS_LABEL[b.cls]} de ${fmt(b.lengthM/1000,1)} km)</span></div>`:'<div class="muted" style="margin-top:6px">Fuera del tramo elegido</div>'}
   <div class="row"><button data-a="${i}">Empezar aquí</button><button class="b" data-b="${i}">Terminar aquí</button></div></div>`;
   L.popup().setLatLng([d.lat[i],d.lon[i]]).setContent(html).openOn(map);
@@ -439,11 +436,10 @@ function renderBlocks(){
   $('reset').hidden=!Object.values(S.ov).some(Boolean);
   $('blocks').innerHTML=plan.blocks.map((b,bi)=>{
     const i0=S.a+b.from,i1=S.a+b.to,c=dcol(b.kph-S.v);
-    const lims=d._lim.slice(i0,i1).filter(x=>x!=null),lim=lims.length?Math.min(...lims):null;
     const place=placeAt(d,i0)||placeAt(d,Math.floor((i0+i1)/2));
     const de=b.energy-b.energyFixed,dt=b.time-b.timeFixed;
     return `<li data-i="${bi}"><span class="sign" style="--c:${c}">${b.kph}</span><div>
-<div class="bt">${blockTitle(b)}${S.lim&&lim!=null&&b.kph>lim?`<span class="lim">lím. ${lim}</span>`:''}</div>
+<div class="bt">${blockTitle(b)}</div>
 <div class="bm">${d.pk[i0]!=null?`<span>PK ${fmt(d.pk[i0],1)}–${fmt(d.pk[i1],1)}</span>`:''}${place?`<span>${esc(place)}</span>`:''}</div>
 <div class="bm"><span><b>${fmt(b.energy,2)} ${u}</b></span><span class="l100${b.energyFixed/b.lengthM*1e5>=8?' hi':''}" title="Consumo previsto en este tramo yendo ya a la consigna, y yendo fijo a tu velocidad de referencia. Contando los cambios de velocidad: ${fmt(b.energy/b.lengthM*1e5,1)} ${u}/100 km. En rojo, los tramos de 8 L/100 km o más a la referencia.">${fmt((b.energySteady??b.energy)/b.lengthM*1e5,1)} ${u}/100 km a ${b.kph} · ${fmt(b.energyFixed/b.lengthM*1e5,1)} a ${S.v}</span><span>${ms(b.time)}</span><span class="${de>0.0005?'dpos':de<-0.0005?'dneg':''}">${sgn(de,2)} ${u}, ${sgn(dt,0)} s vs ${S.v}</span></div>
 <div class="adj"><button data-d="-1" aria-label="Bajar 1 km/h en este bloque">−</button><button data-d="1" aria-label="Subir 1 km/h en este bloque">+</button>${b.manual?`<button data-d="0" aria-label="Volver a la óptima">↺</button><span>óptima ${b.optimalKph}</span>`:''}${b.bandLimited&&!b.manual?`<span class="edge" title="La óptima está en el extremo del rango que se busca (60–150 km/h).">en el extremo ${b.kph<=60?60:150}</span>`:''}</div>
@@ -590,8 +586,8 @@ function navTick(now){
   if(reached&&!NAV.spoken['n'+reached.m]){NAV.spoken['n'+reached.m]=1;say(`Marca ${reached.kph}.`)}
   let eDone=0,tLeft=0;
   for(let s=0;s<R0.segs.length;s++){const r=E.segment(R0.p,R0.segs[s].len,R0.segs[s].grade,R0.plan.speeds[s],s?R0.plan.speeds[s-1]:R0.plan.speeds[s]);const s0=s*segLen,s1=s0+segLen;if(s1<=NAV.d)eDone+=r.net;else if(s0>=NAV.d)tLeft+=r.t;else{const fr=(NAV.d-s0)/segLen;eDone+=r.net*fr;tLeft+=r.t*(1-fr)}}
-  const lims=cur._lim[Math.min(cur.n-1,i0)],pl=placeAt(cur,i0);
-  $('navStat').textContent=`${cur.pk[i0]!=null?'PK '+fmt(cur.pk[i0]+(cur.pk[i1]-cur.pk[i0])*f,1)+' · ':''}${distTxt(total-NAV.d)} y ${hm(tLeft)} hasta el final · ${fmt(eDone,2)} ${R0.p.energyUnit} gastados${pl?' · '+pl:''}${S.lim&&lims&&b.kph>lims?` · lím. ${lims}`:''}`;
+  const pl=placeAt(cur,i0);
+  $('navStat').textContent=`${cur.pk[i0]!=null?'PK '+fmt(cur.pk[i0]+(cur.pk[i1]-cur.pk[i0])*f,1)+' · ':''}${distTxt(total-NAV.d)} y ${hm(tLeft)} hasta el final · ${fmt(eDone,2)} ${R0.p.energyUnit} gastados${pl?' · '+pl:''}`;
   if(NAV.d>=total-1&&!NAV.spoken.end){NAV.spoken.end=1;say('Has llegado al final del tramo.')}
   NAV.raf=requestAnimationFrame(navTick);
 }
@@ -618,7 +614,6 @@ $('ruleReset').onclick=()=>{S.rule=E.DEFAULT_GRADE_RULE.map(r=>[...r]);fillRule(
 $('mode').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.k;S.ov={};pressAll();save();compute(false)}};
 $('vot').oninput=e=>{const v=parseFloat(e.target.value);if(v>=0){S.vot=v;save();compute(false)}};
 $('price').oninput=e=>{const v=parseFloat(e.target.value);if(v>0){S.price=v;compute(false)}};
-$('optLim').onchange=e=>{S.lim=e.target.checked;save();renderBlocks()};
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if(e.key==='ArrowUp'||e.key==='+'){e.preventDefault();setV(S.v+1)}if(e.key==='ArrowDown'||e.key==='-'){e.preventDefault();setV(S.v-1)}});
 
 (async()=>{
@@ -628,7 +623,7 @@ document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textar
   const lab=r=>(INDEX.find(x=>x.road===r)||{}).label||short(r);
   $('road').innerHTML=roads.map(r=>`<option value="${esc(r)}">${esc(lab(r))}</option>`).join('');
   if(!roads.includes(S.road))S.road='a6';
-  $('road').value=S.road;$('veh').value=veh().id;$('vot').value=S.vot;$('optLim').checked=S.lim;
+  $('road').value=S.road;$('veh').value=veh().id;$('vot').value=S.vot;
   pressAll();drawNetwork();await selectRoad(true);
 })();
 }

@@ -31,9 +31,9 @@ export const VEHICLES: MapVehicle[] = [
 interface MapCell {
   len: number;
   grade: number;
-  limit?: number | null;
 }
-const toCells = (cells: MapCell[]): Cell[] => cells.map((c) => ({ lengthM: c.len, gradePct: c.grade, speedLimitKph: c.limit ?? null }));
+// El límite legal no interviene en el plan: ni recorta la consigna ni corta tramos.
+const toCells = (cells: MapCell[]): Cell[] => cells.map((c) => ({ lengthM: c.len, gradePct: c.grade }));
 
 /** Energía y tiempo de un tramo (para el navegador). */
 export function segment(p: MapVehicle, len: number, grade: number, kph: number, entry = kph): { t: number; net: number } {
@@ -52,7 +52,7 @@ let cacheRasantes: Rasante[] = [];
 export function blockPlan(p: MapVehicle, cells: MapCell[], kph: number, opts: { mode?: CruiseMode; below?: number; above?: number; min?: number; max?: number; rule?: [number, number][]; price?: number; vot?: number; overrides?: Record<number, number> } = {}) {
   const cs = toCells(cells);
   let sum = 0;
-  for (const c of cs) sum += c.gradePct * 7 + (c.speedLimitKph ?? 0);
+  for (const c of cs) sum += c.gradePct * 7;
   const key = `${cs.length}|${sum.toFixed(3)}`;
   if (key !== cacheKey) {
     cacheRasantes = rasantesFromCells(cs);

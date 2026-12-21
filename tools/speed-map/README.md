@@ -11,10 +11,10 @@ Un mapa que te dice **a qué velocidad poner el control de crucero en cada tramo
    - **Coste €**: el equilibrio entre combustible y tu tiempo, con el precio del litro y lo que vale para ti una hora.
 2. **Mueve la velocidad de referencia** (de 80 a 150 km/h). Al momento ves los litros, el tiempo, los euros y el *sweet spot*, la velocidad fija que menos te cuesta.
 3. **El mapa y la lista** te dan la consigna de cada tramo, con su pendiente, su PK y el pueblo más cercano. Cada consigna se puede subir o bajar a mano.
-4. **Pulsa en el mapa** sobre la carretera para ver la ficha de ese punto: PK, pueblo, cota, pendiente, límite y consigna. Desde ahí puedes empezar o terminar el recorrido.
+4. **Pulsa en el mapa** sobre la carretera para ver la ficha de ese punto: PK, pueblo, cota, pendiente y consigna. Desde ahí puedes empezar o terminar el recorrido.
 5. **Pulsa "Navegar"** y el mapa te va avisando, también por voz, antes de cada cambio de velocidad.
 
-El límite legal no recorta la consigna. Solo aparece un aviso pequeño, que se puede quitar, cuando la consigna lo supera. La responsabilidad de la velocidad es siempre del conductor, y los avisos no sustituyen a las señales ni al tráfico.
+La responsabilidad de la velocidad es siempre del conductor, y los avisos no sustituyen a las señales ni al tráfico.
 
 ## Qué hace por dentro, sin tecnicismos
 
@@ -63,7 +63,7 @@ El resto de coches son perfiles genéricos.
 
 **Planificador** (`planCruise`):
 1. Celdas de 50 m (`grade50` en la capa de datos).
-2. Tramos por rasante con `buildAdaptiveSegments`: tolerancia de 0,75 puntos, máximo 2 km, se corta si cambia el límite.
+2. Tramos por rasante con `buildAdaptiveSegments`: tolerancia de 0,75 puntos, máximo 2 km. El límite legal no interviene.
 3. Programación dinámica por tramo de rasante:
    - rejilla de 1 km/h entre 60 y 150 km/h;
    - aceleración ≤ 0,4 m/s² y deceleración ≤ 0,5 m/s²;
@@ -85,7 +85,6 @@ node --experimental-strip-types scripts/build-speed-map.ts <dir-perfiles> tools/
 - Por cada vía y sentido escribe:
   - geometría, cota y PK cada 200 m;
   - `grade50`: cuatro pendientes de 50 m por cada tramo de 200 m;
-  - límite;
   - municipios cercanos (≤ 5 km) con su población;
   - `index.json`.
 - `municipios.json` es `[[nombre, lat, lon, población], ...]`.
