@@ -1,5 +1,14 @@
 # Registro de progreso
 
+## 2026-12-17 — Módulo 3: optimizador de velocidad
+
+- Escrito el plan de trabajo por fases: calibración con el Kia, perfiles de carreteras, coste real, análisis masivo, mapa y voz.
+- Implementado modelo físico calibrable (Willans) y su calibración por regresión lineal; recupera parámetros sintéticos con R² > 0,999.
+- Implementado optimizador por programación dinámica con límites legales y aceleraciones de crucero.
+- En un puerto sintético de 40 km, +2 % de tiempo ahorra ≈ 2,6 % de combustible frente a crucero fijo a 120 (modelo genérico, sin calibrar).
+- Valor del tiempo de indiferencia en llano con el modelo genérico: 14,5 €/h (110→120) y 18,7 €/h (120→130).
+- Pendiente: calibrar con las pasadas de la A6 y obtener perfiles reales.
+
 ## 2026-09-14 — Módulo 2: reconstrucción temporal
 
 - Implementada alineación causal: cada valor conserva instante original y antigüedad.

@@ -6,6 +6,7 @@ import { parseCarScannerLongRecords } from "@/lib/telemetry/inventory";
 import { applyLongRecordQuality } from "@/lib/telemetry/record-quality";
 import { buildSegmentReports, type SegmentReport } from "@/lib/telemetry/report";
 import { reconstructTimeline } from "@/lib/telemetry/timeline";
+import { SpeedOptimizerPanel } from "@/components/speed-optimizer-panel";
 
 type Loaded = {
   name: string;
@@ -97,6 +98,8 @@ export function TelemetryWorkbench() {
             <Metric label="Consumo de gasolina" value={summary?.consumption !== undefined ? `${summary.consumption.toFixed(2)} L/100 km` : "—"} detail={summary ? `${summary.fuelLitres.toFixed(3)} L integrados` : "Datos insuficientes"}/>
           </div>
 
+          <SpeedOptimizerPanel />
+
           {loaded && <div className="panel overflow-hidden">
             <div className="border-b border-white/10 px-5 py-4"><p className="eyebrow">Informe por continuidad</p><h2 className="mt-1 text-lg font-semibold">{loaded.name}</h2></div>
             <div className="overflow-x-auto">
@@ -135,7 +138,7 @@ export function TelemetryWorkbench() {
                 <Signal title="1 · Normalizar" text="Conservar PIDs, tiempos y unidades sin alterar el origen." state={loaded ? "listo" : "pendiente"}/>
                 <Signal title="2 · Reconstruir" text="Separar discontinuidades y alinear señales con antigüedad explícita." state={loaded ? "listo" : "pendiente"}/>
                 <Signal title="3 · Contextualizar" text="Alinear vía, rasante, clima y tráfico por tiempo y posición." state="planificado"/>
-                <Signal title="4 · Recomendar" text="Generar velocidad objetivo con evidencia y versión." state="planificado"/>
+                <Signal title="4 · Recomendar" text="Generar velocidad objetivo con evidencia y versión." state="prototipo"/>
               </div>
             </div>
           </div>
