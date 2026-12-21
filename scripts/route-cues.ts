@@ -5,13 +5,14 @@
  * Uso:
  *   node --experimental-strip-types scripts/route-cues.ts <ruta.optimizer.csv> [--profile ruta.profile.csv]
  *        [--vehicle generic-compact-hev] [--set 120] [--band 90-130] [--budget 2 | --vot 15]
- *        [--no-legal] [--detail] [--fixed-200] [--decide-with id] [--from-km a] [--to-km b] [--out prefijo]
+ *        [--legal] [--detail] [--fixed-200] [--decide-with id] [--from-km a] [--to-km b] [--out prefijo]
  * --from-km/--to-km recortan la ruta por la distancia del fichero (km desde su origen), p. ej. para
  *   simular solo La Bañeza–Madrid dentro de la A-6 completa. Los avisos conservan el PK real.
  * --decide-with: decide el plan con otro modelo (p. ej. la envolvente convexa del Kia, estable
  *   para la programación dinámica) y lo mide con --vehicle (el que reproduce el consumo real).
- * Por defecto: tramos adaptativos por rasante (celdas de 100 m) y límite legal respetado.
- * --no-legal genera la capa física (sin límite) para análisis; nunca para conducir.
+ * Por defecto: tramos adaptativos por rasante y sin límites de velocidad: la referencia y el plan
+ * dependen solo de la física. El conductor aplica el límite como hace con el GPS.
+ * --legal recorta referencia y plan al límite de cada tramo (capa opcional).
  * --detail usa avisos detallados (2 km/h, 400 m) para revisar el plan.
  * Con --out escribe <prefijo>.cues.csv y <prefijo>.cues.geojson (fuera de Git); si no, imprime en consola.
  */
@@ -44,9 +45,10 @@ if (points.length < 2) {
   process.exit(1);
 }
 const routeKm = (points[points.length - 1].distanceM - points[0].distanceM) / 1000;
-const segments = args.includes("--fixed-200") ? buildSegments(points, 200) : buildAdaptiveSegments(points);
+const legal = args.includes("--legal");
+const routePoints = legal ? points : points.map((p) => ({ ...p, speedLimitKph: undefined }));
+const segments = args.includes("--fixed-200") ? buildSegments(routePoints, 200) : buildAdaptiveSegments(routePoints);
 const [bandMin, bandMax] = (opt("--band") ?? `${setKph - 8}-${setKph}`).split("-").map(Number);
-const legal = !args.includes("--no-legal");
 const band = { minKph: bandMin, maxKph: bandMax, entrySpeedKph: setKph, respectLegalLimits: legal };
 const decider = [...VEHICLE_CATALOG, ...KIA_PROFILES].find((v) => v.id === (opt("--decide-with") ?? vehicle.id)) ?? vehicle;
 const baseline = constantSpeedPlan(vehicle, segments, setKph, { fuelPriceEurPerL: price, valueOfTimeEurPerH: 0 });
@@ -84,7 +86,7 @@ if (profilePath) {
 
 const unit = vehicle.energyUnit ?? "L";
 const speeds = plan.segments.map((sg) => sg.speedKph);
-const summary = `${legal ? "" : "[CAPA FÍSICA, SIN LÍMITE LEGAL] "}${vehicle.label}${decider === vehicle ? "" : ` (decidido con ${decider.label})`} · ${routeKm.toFixed(1)} km · banda ${bandMin}–${bandMax} · ${segments.length} tramos · consigna ${Math.min(...speeds)}–${Math.max(...speeds)} km/h: fijo ${setKph} → ${baseline.totals.netFuelL.toFixed(2)} ${unit}, ${(baseline.totals.timeS / 60).toFixed(1)} min · plan → ${plan.totals.netFuelL.toFixed(2)} ${unit} (${((100 * (plan.totals.netFuelL - baseline.totals.netFuelL)) / baseline.totals.netFuelL).toFixed(1)} %), ${(plan.totals.timeS / 60).toFixed(1)} min (${((100 * (plan.totals.timeS - baseline.totals.timeS)) / baseline.totals.timeS).toFixed(1)} %) · ${cues.length} avisos`;
+const summary = `${legal ? "[CON LÍMITES] " : ""}${vehicle.label}${decider === vehicle ? "" : ` (decidido con ${decider.label})`} · ${routeKm.toFixed(1)} km · banda ${bandMin}–${bandMax} · ${segments.length} tramos · consigna ${Math.min(...speeds)}–${Math.max(...speeds)} km/h: fijo ${setKph} → ${baseline.totals.netFuelL.toFixed(2)} ${unit}, ${(baseline.totals.timeS / 60).toFixed(1)} min · plan → ${plan.totals.netFuelL.toFixed(2)} ${unit} (${((100 * (plan.totals.netFuelL - baseline.totals.netFuelL)) / baseline.totals.netFuelL).toFixed(1)} %), ${(plan.totals.timeS / 60).toFixed(1)} min (${((100 * (plan.totals.timeS - baseline.totals.timeS)) / baseline.totals.timeS).toFixed(1)} %) · ${cues.length} avisos`;
 const out = opt("--out");
 if (!out) {
   console.log(summary);

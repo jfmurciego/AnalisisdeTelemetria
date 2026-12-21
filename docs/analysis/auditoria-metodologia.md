@@ -26,7 +26,7 @@ La primera causa es la importante y es una **conclusión física, no un fallo de
 1. **Codo de alta carga** en el modelo (`highLoadKneeW`, `highLoadPenalty`): por encima de una potencia en rueda (35 kW en el híbrido genérico) cada kW extra cuesta un 30 % más. Es un **supuesto** y se calibrará con RPM y caudal medidos en subidas reales (las sesiones del Kia ya tienen RPM y caudal; falta pendiente, es decir GPS o alineación con el perfil).
 2. **Tramos adaptativos por rasante**: celdas de 50 m (el perfil viene cada 25 m) que solo se agrupan mientras la pendiente no cambie más de 0,75 puntos y el límite sea el mismo. Una recta larga es un tramo; cada cambio de rasante abre otro. En la A-6: unos 2.740 tramos homogéneos en lugar de 2.945 fijos que mezclaban rasantes.
 3. **Banda amplia configurable** (por ejemplo 90–130 km/h).
-4. **Límite legal como capa aparte**: el optimizador puede ignorarlo para calcular la "capa física" (qué haría el coche si solo importara la energía) y aplicarlo para los avisos al conductor. **Los avisos de conducción siempre respetan el límite**: no publicamos recomendaciones de superar la velocidad máxima.
+4. **Sin límites de velocidad en el cálculo** (desde el 21-12-2026): referencias y planes dependen solo de la física. Los límites los pone el conductor, como con el GPS; `--legal` existe solo como capa opcional. Las consignas son orientativas, no una orden ni una garantía.
 5. **Regeneración sin abono por defecto**: abonar toda la energía regenerada hacía casi gratis frenar en bajada y quitaba el incentivo a llegar a la cima más despacio. En bajadas largas la batería del híbrido se llena; solo se abonará cuando haya SOC medido.
 6. **Avisos detallados** para revisar el plan (cambios de 2 km/h cada 400 m), separados de los avisos de conducción.
 
@@ -171,23 +171,22 @@ Perfil `kia-hev-curve` (parámetro nuevo `gradeWorkFactor` = 0,50).
 | Medido (L/100 km) | 5,0 | 5,4 | 5,9 | 6,4 | 6,9 |
 | Modelo v5 | 5,4 | 5,6 | 5,9 | 6,3 | 6,7 |
 
-A-6, La Bañeza–Madrid (PK 303 → PK 6, 298,7 km), frente a ir siempre al límite legal (máx. 120).
-Recorte con `route-cues.ts --from-km 290.6` sobre el perfil `a6-decreasing`.
-Contraste con la pasada real: 288 km en movimiento, 16,7 L (5,79 L/100 km) y 154 min; el modelo a
-velocidad legal da 17,1 L (5,73 L/100 km) y 155 min.
+A-6, La Bañeza–Madrid (PK 303 → PK 6, 298,7 km), sin límites de velocidad: velocidad constante
+frente a plan por tramos (banda 95–135 km/h, presupuesto de tiempo sobre ir a 120 constante).
+Contraste con la pasada real del 5-9: 288 km en movimiento, 16,7 L (5,79 L/100 km) y 154 min
+(media 112 km/h, crucero ≈ 120).
 
-| Estrategia | Litros | Tiempo | Ahorro | Tiempo extra |
-|---|---|---|---|---|
-| Límite legal | 17,1 | 155 min | — | — |
-| Plan, +2 % de tiempo | 16,8 | 158 min | −1,9 % | +1,8 % |
-| Plan, +5 % de tiempo | 16,5 | 162 min | −3,8 % | +4,8 % |
-| Fijo a 115 | 16,7 | 161 min | −2,6 % | +3,8 % |
-| Plan, +10 % de tiempo | 16,3 | 165 min | −4,6 % | +6,8 % |
-| Fijo a 110 | 16,3 | 167 min | −5,0 % | +8,0 % |
+| Estrategia | Litros | Tiempo | L/100 km |
+|---|---|---|---|
+| 130 constante | 18,5 | 138 min | 6,20 |
+| 120 constante | 17,4 | 149 min | 5,83 |
+| Plan, +2 % de tiempo | 17,2 | 152 min | 5,76 |
+| Plan, +4 % de tiempo | 16,9 | 156 min | 5,67 |
+| 110 constante | 16,5 | 163 min | 5,52 |
+| 100 constante | 15,8 | 179 min | 5,28 |
 
-Madrid–La Bañeza (PK 6 → 303, 298,6 km): límite legal 17,7 L y 154 min; plan −1,5 %, −3,4 % y −4,3 %
-con +1,8 %, +4,8 % y +7,2 % de tiempo.
-Corrección: una versión anterior de esta tabla daba 34,3 L y 301 min; eran los 589 km de la A-6 completa
-(La Coruña–Madrid), mal etiquetados como La Bañeza–Madrid.
-Lectura: casi todo el ahorro viene de bajar la velocidad media; repartirla por tramos añade unas
-cuatro décimas a igual tiempo.
+Madrid–La Bañeza (298,6 km): 120 constante 17,8 L y 149 min; 110 constante 16,9 L y 163 min.
+Sin límites, el plan apenas varía la velocidad por tramos (1–2 avisos en 299 km): con este coche las
+subidas cuestan poco (batería) y no hay codo de carga, así que lo óptimo para un tiempo dado es una
+velocidad casi constante.
+Lectura: el ahorro viene de la velocidad media; repartirla por tramos no añade casi nada con el Kia.
