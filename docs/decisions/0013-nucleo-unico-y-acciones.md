@@ -18,3 +18,4 @@ Hoy existen dos implementaciones del mismo cálculo: `lib/optimizer/speed-profil
 
 - Se retira `engine.js` cuando el núcleo empaquetado esté disponible.
 - El formato de avisos cambia; el modo navegador se adapta.
+- Implementado: núcleo único en la PR 7; acciones de conducción en `lib/optimizer/driving-actions.ts`.

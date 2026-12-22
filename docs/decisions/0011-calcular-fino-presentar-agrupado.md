@@ -19,3 +19,4 @@ La v0.3 del mapa de consignas decide una velocidad por bloque de terreno de al m
 
 - El cálculo crece de unos 3.000 bloques a unos 12.000–24.000 puntos por sentido en la A-6. La programación dinámica sigue siendo de segundos.
 - Los avisos dejan de ser "una consigna por bloque" y pasan a ser acciones ligadas a rasantes (ADR-0013).
+- Implementado: celdas de 50 m por rasante en la PR 7; detección de rasantes, cimas y vaguadas en `lib/route/rasantes.ts`.

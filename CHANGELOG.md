@@ -10,6 +10,8 @@ El formato sigue Keep a Changelog y el proyecto usa Semantic Versioning.
 - Auditoría de la metodología del mapa de consignas v0.3 con script reproducible (`scripts/audit/granularidad.mjs`).
 - Revisión de proyectos similares, fuentes españolas y publicación en Zenodo.
 - Plan por fases con criterios de salida.
+- `lib/route/rasantes.ts`: subidas, bajadas, cimas y vaguadas por Douglas-Peucker vertical.
+- `lib/optimizer/driving-actions.ts`: acciones de conducción (aflojar, dejar correr, recuperar) explicadas por la rasante, con pruebas.
 
 ### Changed
 
